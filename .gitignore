@@ -24,3 +24,5 @@ desktop.ini
 
 # Local measurement artefacts
 docs/*_2026-*.txt
+tests/soak-report.txt
+tests/engine-stderr.txt

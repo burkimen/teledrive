@@ -1,7 +1,7 @@
 {
   "productName": "TeleDrive",
-  "version": "3.0.0",
-  "identifier": "com.torhun.teledrive",
+  "version": "3.1.0",
+  "identifier": "com.burkimen.teledrive",
   "build": {
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
@@ -21,8 +21,24 @@
     }
   },
   "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "burkimen",
+    "shortDescription": "Telegram-backed virtual drive for Windows",
+    "longDescription": "Use unlimited Telegram storage as a real drive letter on Windows.",
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": [
+          "Turkish",
+          "English"
+        ]
+      }
+    }
   }
 }

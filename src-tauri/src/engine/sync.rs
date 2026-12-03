@@ -295,6 +295,21 @@ impl Engine {
         if assembled_count > 0 {
             self.log(format!("{} parçalı dosya birleştirildi", assembled_count));
         }
+        // Kalıcı hata defteri: sessizce kaybolan dosya bırakmıyoruz.
+        let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0);
+        let mut failures: Vec<crate::engine::support::Failure> = Vec::new();
+        for line in manifest_errors.iter().chain(download_errors.iter()) {
+            failures.push(crate::engine::support::Failure {
+                path: crate::engine::support::failure_path(line),
+                error: line.clone(),
+                at_ms: now_ms,
+            });
+        }
+        if failures.len() > 200 { failures.truncate(200); }
+        self.failed = failures;
+        crate::engine::support::save_failures(&self.app_dir, &self.failed);
+
         self.last_sync_error = sync_error_summary(&manifest_errors, &download_errors);
         self.last_sync = Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs());
         let (removed, _) = self.cleanup_cache();

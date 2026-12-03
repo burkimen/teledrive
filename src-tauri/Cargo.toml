@@ -1,6 +1,6 @@
 [package]
 name = "teledrive"
-version = "3.0.0"
+version = "3.1.0"
 license = "MIT"
 authors = ["burkimen"]
 description = "Telegram-backed virtual drive for Windows"
@@ -34,7 +34,7 @@ name = "teledrive_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2" }
+tauri-build = { version = "2", features = [] }
 winfsp = "0.12"
 winfsp-sys = "0.12"
 widestring = "1.1"

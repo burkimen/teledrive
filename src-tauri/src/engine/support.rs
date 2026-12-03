@@ -7,6 +7,7 @@ use std::path::Path;
 pub(crate) const INDEX_FILE: &str = ".teledrive_index.json";
 pub(crate) const INDEX_BACKUP: &str = ".teledrive_index.json.bak";
 pub(crate) const SETTINGS_BACKUP_FILE: &str = "teleDrive-settings-backup.json";
+pub(crate) const FAILURES_FILE: &str = "failures.json";
 
 pub(crate) const CACHE_LIMIT_MIN_GB: u64 = 1;
 pub(crate) const CACHE_LIMIT_MAX_GB: u64 = 200;
@@ -153,4 +154,34 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Kalıcı hata defteri: başarısız aktarımlar uygulama kapansa da kaybolmaz.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Failure {
+    pub path: String,
+    pub error: String,
+    pub at_ms: u64,
+}
+
+pub fn load_failures(dir: &Path) -> Vec<Failure> {
+    let raw = match std::fs::read_to_string(dir.join(FAILURES_FILE)) {
+        Ok(text) => text,
+        Err(_) => return Vec::new(),
+    };
+    serde_json::from_str::<Vec<Failure>>(&raw).unwrap_or_default()
+}
+
+pub fn save_failures(dir: &Path, failures: &[Failure]) {
+    let path = dir.join(FAILURES_FILE);
+    let tmp = dir.join(format!("{}.tmp", FAILURES_FILE));
+    let body = serde_json::to_vec(failures).unwrap_or_default();
+    if std::fs::write(&tmp, body).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+/// Hata satırından yol çıkarır: "belgeler/rapor.txt parça 2: ..." -> "belgeler/rapor.txt"
+pub fn failure_path(line: &str) -> String {
+    line.split([' ', ':']).find(|token| !token.is_empty()).unwrap_or(line).to_string()
 }

@@ -253,5 +253,14 @@
   "gateway.port": "Port {port}",
   "gateway.uptime": "Çalışma süresi {uptime}",
   "stat.storage": "Depolama",
-  "stat.storageNote": "{count} dosya · Telegram'da"
+  "stat.storageNote": "{count} dosya · Telegram'da",
+  "sync.speed": "{rate}/sn · kalan {eta}",
+  "fail.title": "Tamamlanamayan aktarımlar",
+  "fail.note": "{count} dosya aktarılamadı. Dosyalar yerelde duruyor, sonraki senkronda yeniden denenir.",
+  "fail.clear": "Listeyi temizle",
+  "fail.retryNow": "Şimdi dene",
+  "dur.sec": "{n} sn",
+  "dur.min": "{n} dk",
+  "dur.minSec": "{m} dk {s} sn",
+  "dur.hour": "{n} sa"
 }

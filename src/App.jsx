@@ -199,7 +199,8 @@ export default function App() {
 
         {tab === "overview" && (
           <OverviewView engine={engine} auth={auth} syncBusy={busy === "sync"}
-                        onSync={manualSync} letter={letter} setLetter={setLetter}
+                        onSync={manualSync} onClearFailures={engine.clearFailures}
+                        letter={letter} setLetter={setLetter}
                         onMount={mountDrive} onInstall={installWinfsp}
                         onRecheck={engine.loadWinfsp} busy={busy === "mount" || busy === "winfsp"}/>
         )}

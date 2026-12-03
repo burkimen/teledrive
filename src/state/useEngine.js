@@ -81,10 +81,20 @@ export function useEngine() {
   const authorized = Boolean(status.authorized);
   const needsPassword = status.status === "password_needed";
 
+  const clearFailures = useCallback(async () => {
+    try {
+      await invoke("clear_failures");
+      await refresh();
+      notify("Hata defteri temizlendi");
+    } catch (error) {
+      notify(String(error));
+    }
+  }, [refresh, notify]);
+
   return {
     status, files, settings, winfsp, drives, driveError, autostart, message,
     authorized, needsPassword, localDir: status.local_dir || "",
     refresh, loadFiles, loadSettings, loadWinfsp, loadDrives, notify,
-    setAutostart, setSettings,
+    setAutostart, setSettings, clearFailures,
   };
 }

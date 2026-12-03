@@ -7,12 +7,23 @@ import SetupFlow from "./setup/SetupFlow";
 import { useI18n } from "../i18n";
 import { formatBytes } from "../format/bytes";
 
+function humanDuration(seconds, t) {
+  if (!seconds || seconds <= 0) return "—";
+  if (seconds < 60) return t("dur.sec", { n: Math.round(seconds) });
+  if (seconds < 3600) {
+    const minutes = Math.floor(seconds / 60);
+    const rest = Math.round(seconds % 60);
+    return rest > 0 ? t("dur.minSec", { m: minutes, s: rest }) : t("dur.min", { n: minutes });
+  }
+  return t("dur.hour", { n: Math.round(seconds / 3600) });
+}
+
 const POLL_SECONDS = 8;
 const DEBOUNCE_SECONDS = 6;
 
 export default function OverviewView(props) {
   const { t } = useI18n();
-  const { engine, auth, syncBusy, onSync } = props;
+  const { engine, auth, syncBusy, onSync, onClearFailures } = props;
   const { status, files, settings, drives, authorized, needsPassword, winfsp } = engine;
 
   const setupComplete = authorized && Boolean(winfsp?.ready) && drives.length > 0;
@@ -65,7 +76,40 @@ export default function OverviewView(props) {
                 pct: transfer.byte_percent || 0,
               })}
             </div>
+            {transfer.bytes_per_sec > 0 && (
+              <div className="hint-text dim">
+                {t("sync.speed", {
+                  rate: formatBytes(transfer.bytes_per_sec),
+                  eta: humanDuration(transfer.eta_secs, t),
+                })}
+              </div>
+            )}
           </div>
+        </section>
+      )}
+
+      {(status.failed_count || 0) > 0 && (
+        <section className="card fail-card">
+          <div className="card-head">
+            <div>
+              <h2>{t("fail.title")}</h2>
+              <p className="card-sub">{t("fail.note", { count: status.failed_count })}</p>
+            </div>
+            <div className="row">
+              <button className="btn ghost" onClick={onSync} disabled={syncBusy || !authorized}>
+                {t("fail.retryNow")}
+              </button>
+              <button className="btn ghost" onClick={onClearFailures}>{t("fail.clear")}</button>
+            </div>
+          </div>
+          <ul className="fail-list">
+            {(status.failed || []).slice(0, 6).map((item, index) => (
+              <li key={`${item.path}-${index}`}>
+                <span className="mono">{item.path}</span>
+                <span className="fail-error">{item.error}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

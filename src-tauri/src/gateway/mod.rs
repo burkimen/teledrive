@@ -96,6 +96,7 @@ pub async fn serve(port: u16, token: String) -> Result<(), String> {
         .route("/download", post(routes_data::download))
         .route("/upload", post(routes_data::upload))
         .route("/delete", post(routes_data::delete_file))
+        .route("/failures/clear", post(routes_data::clear_failures))
         .route("/settings", get(routes_data::get_settings).post(routes_data::set_settings))
         .route("/settings/backup", post(routes_data::backup_settings))
         .route("/settings/restore", post(routes_data::restore_settings))

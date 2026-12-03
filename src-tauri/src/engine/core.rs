@@ -40,6 +40,10 @@ pub struct Engine {
     pub log_dir: PathBuf,
     pub status: String,
     pub logs: Vec<String>,
+    /// Kalıcı hata defteri.
+    pub failed: Vec<crate::engine::support::Failure>,
+    /// %APPDATA%\TeleDrive — kalıcı defterler burada.
+    pub app_dir: PathBuf,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -76,6 +80,8 @@ impl Engine {
             log_dir,
             status: "idle".into(),
             logs: vec!["TeleDrive motoru başlatıldı (Rust / grammers)".into()],
+            failed: crate::engine::support::load_failures(&dir),
+            app_dir: dir,
         }
     }
 

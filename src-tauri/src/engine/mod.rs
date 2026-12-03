@@ -17,7 +17,7 @@ mod cache;
 mod core;
 mod paths;
 mod settings;
-mod support;
+pub(crate) mod support;
 mod sync;
 mod transfer;
 

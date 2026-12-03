@@ -33,6 +33,8 @@ pub fn status_payload(engine: &crate::engine::Engine, auth_check: &str) -> Value
         "remote_index_count": engine.remote_index.len(),
         "storage_bytes": engine.remote_index.iter().map(|file| file.size).sum::<u64>(),
         "storage_files": engine.remote_index.len(),
+        "failed": engine.failed,
+        "failed_count": engine.failed.len(),
         "expires_in": match engine.qr_expires_at {
             Some(expires) => expires.saturating_sub(now_unix()),
             None => 0,
@@ -178,4 +180,13 @@ pub async fn cleanup_cache(State(state): State<SharedState>, Json(_body): Json<V
     let mut engine = state.engine.lock().await;
     let (removed, freed) = engine.cleanup_cache();
     Json(json!({ "ok": true, "removed": removed, "freed_bytes": freed }))
+}
+
+/// Hata defterini temizler: kullanıcı sorunları giderdikten sonra listeyi sıfırlar.
+pub async fn clear_failures(State(state): State<SharedState>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    engine.failed.clear();
+    crate::engine::support::save_failures(&engine.app_dir, &engine.failed);
+    engine.log("Hata defteri temizlendi");
+    Json(json!({ "ok": true }))
 }

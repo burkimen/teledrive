@@ -37,6 +37,24 @@ English documentation: [README_EN.md](README_EN.md)
 
 Yerel klasör: `%USERPROFILE%\TeleDriveVirtual`. Buraya attığınız dosyalar otomatik yüklenir.
 
+## Kurulum
+
+[Son sürüm](https://github.com/burkimen/teledrive/releases/latest) sayfasından
+`TeleDrive_x.y.z_x64-setup.exe` dosyasını indirip çalıştırın. Kurulum WinFsp'yi
+kendisi getirmez; uygulama ilk açılışta eksikse kurmanız için yol gösterir.
+
+Taşınabilir kullanım için tek dosya yeterli: `TeleDrive.exe`.
+
+## Aktarım görünürlüğü
+
+Büyük dosyalarda kalan süre ve anlık hız Genel Bakış'ta görünür. Telegram hız
+sınırı koyarsa (`FLOOD_WAIT`) transfer düşmez; istenen süre beklenip yeniden
+denenir.
+
+Tamamlanamayan dosyalar sessizce kaybolmaz: **hata defteri** hangi dosyanın
+neden aktarılamadığını gösterir, uygulama kapansa da korunur. Dosyalar diskte
+kaldığı için sonraki senkronda yeniden denenir.
+
 ## Gateway motoru
 
 Arayüz yalnızca bir kabuktur. Telegram oturumu ve sanal sürücü arka planda

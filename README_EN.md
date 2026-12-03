@@ -37,6 +37,25 @@ Distribution goes through GitHub Releases:
 
 Local folder: `%USERPROFILE%\TeleDriveVirtual`. Files copied there upload automatically.
 
+## Install
+
+Download `TeleDrive_x.y.z_x64-setup.exe` from the
+[latest release](https://github.com/burkimen/teledrive/releases/latest). The
+installer does not bundle WinFsp; the app points you at it on first launch when
+it is missing.
+
+Portable use needs a single file: `TeleDrive.exe`.
+
+## Transfer visibility
+
+The overview shows live speed and remaining time for large files. If Telegram
+rate-limits the account (`FLOOD_WAIT`) the transfer does not fail: it waits for
+the requested pause and retries.
+
+Files that could not be transferred do not disappear silently: the **failure
+ledger** lists what failed and why, and survives restarts. The files stay on
+disk and are retried on the next sync.
+
 ## Gateway engine
 
 The window is only a shell. The Telegram session and the virtual drive live in

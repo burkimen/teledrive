@@ -110,6 +110,12 @@ async fn delete_file(id: i32, name: String) -> Result<(), String> {
     ipc::unpack_unit(post("/delete", json!({ "id": id, "name": name }))?)
 }
 
+
+#[tauri::command]
+async fn clear_failures() -> Result<Value, String> {
+    post("/failures/clear", json!({})).map(|_| json!({ "ok": true }))
+}
+
 #[tauri::command]
 async fn sync_all() -> Result<Value, String> {
     post("/sync", json!({})).map(|value| {
@@ -249,7 +255,7 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(tauri::generate_handler![clear_failures, 
             status, gateway_state, gateway_start,
             qr_start, qr_check, qr_confirm, phone_start, phone_confirm, password_confirm, logout,
             list_files, upload, download, delete_file, sync_all, local_fingerprint,

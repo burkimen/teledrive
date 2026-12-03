@@ -253,5 +253,14 @@
   "gateway.port": "Port {port}",
   "gateway.uptime": "Uptime {uptime}",
   "stat.storage": "Storage",
-  "stat.storageNote": "{count} files · on Telegram"
+  "stat.storageNote": "{count} files · on Telegram",
+  "sync.speed": "{rate}/s · {eta} left",
+  "fail.title": "Transfers that did not finish",
+  "fail.note": "{count} files could not be transferred. They stay on disk and are retried on the next sync.",
+  "fail.clear": "Clear the list",
+  "fail.retryNow": "Retry now",
+  "dur.sec": "{n}s",
+  "dur.min": "{n}m",
+  "dur.minSec": "{m}m {s}s",
+  "dur.hour": "{n}h"
 }

@@ -227,6 +227,7 @@ pub fn parse_index(text: &str) -> Option<Vec<TreeFile>> {
 
 // Yerel ve uzak ağaç birleştirilir. Çakışmada daha yeni mtime kazanır;
 // eşitlikte büyük boyut, onda da yerel kayıt korunur (veri kaybı yok).
+#[allow(dead_code)]
 pub fn merge_index(local: &[TreeFile], remote: &[TreeFile]) -> Vec<TreeFile> {
     let mut map: BTreeMap<String, TreeFile> = BTreeMap::new();
     for f in local.iter().chain(remote.iter()) {
@@ -286,6 +287,8 @@ pub struct TransferProgress {
     bytes_done: AtomicU64,
     bytes_total: AtomicU64,
     active: Mutex<String>,
+    /// Transfer başlangıcı (unix ms); hız ve kalan süre bundan hesaplanır.
+    started_at: AtomicU64,
 }
 
 impl TransferProgress {
@@ -294,6 +297,11 @@ impl TransferProgress {
     }
 
     pub fn reset(&self, files: u64, bytes: u64) {
+        self.started_at.store(
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0),
+            Ordering::SeqCst,
+        );
         self.files_done.store(0, Ordering::SeqCst);
         self.files_total.store(files, Ordering::SeqCst);
         self.bytes_done.store(0, Ordering::SeqCst);

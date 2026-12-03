@@ -19,6 +19,17 @@ Türkçe belge: [README.md](README.md)
 - **Chunked uploads:** files above 2 GB are split automatically and reassembled on download.
 - **Turkish and English UI:** add a JSON file to add another language.
 
+## Drive
+
+A letter such as `T:` exposes the local folder as a Windows drive (`subst`).
+File operations go through the operating system's own file system, so listing is
+instant and the drive keeps working even if the engine stops.
+
+Telegram sync runs in the background: what you drop into the folder is uploaded,
+what other devices upload is downloaded.
+
+WinFsp is not required. If you installed it earlier you can remove it.
+
 ## Install
 
 Distribution goes through GitHub Releases:

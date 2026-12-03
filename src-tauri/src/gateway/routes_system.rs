@@ -28,21 +28,20 @@ pub async fn mount(State(state): State<SharedState>, Json(body): Json<Value>) ->
         Ok(letter) => letter,
         Err(error) => return fail(error),
     };
-    if !system::winfsp_status().get("ready").and_then(|value| value.as_bool()).unwrap_or(false) {
-        return fail("WinFsp hazır değil: registry / DLL / launcher / servis doğrulaması başarısız. Önce sürücüyü kurun.".into());
+
+    // WinFsp sürücüsü yerine `subst` kullanılıyor. WinFsp passthrough'unda
+    // dizin listeleme Windows'un marker'ını ilerletemiyordu: aynı dosya
+    // yüzlerce kez listeleniyor (88 dosya -> 88.226 öğe) ya da sürücü
+    // kilitleniyordu. `subst` yerel klasörü harf olarak gösterir; işletim
+    // sisteminin kendi dosya sistemi çalıştığı için listeleme doğru ve hızlı.
+    let mut engine = state.engine.lock().await;
+    match engine.mount(letter.clone()) {
+        Ok(()) => ok(),
+        Err(error) => fail(error),
     }
-
-    let engine = state.engine.lock().await;
-    let root = engine.local_dir.clone();
-    drop(engine);
-
-    // A leftover subst mapping would shadow the real driver.
-    let _ = system::new_cmd("subst").arg(format!("{}:", letter)).arg("/d").output();
-    match crate::winfsp_fs::mount(root, &letter) { Ok(()) => ok(), Err(error) => fail(error) }
 }
 
-/// Unmount is only reported as done when an external probe stops seeing the
-/// drive; the call returning is not proof.
+
 pub async fn unmount(State(_state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
     let raw = body.get("letter").and_then(|value| value.as_str()).unwrap_or("T");
     let letter = match system::normalize_drive_letter(raw) {

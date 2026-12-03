@@ -231,3 +231,52 @@ pub async fn diagnose(State(state): State<SharedState>, Json(body): Json<Value>)
         "distinct_names": media_total - worst.iter().map(|(_, c)| c - 1).sum::<usize>(),
     }))
 }
+
+/// Aynı ada sahip medya mesajlarından yalnızca en yenisini bırakır.
+/// Tek nüshalı dosyalara dokunmaz. `dry_run` ile önce ne silineceğini gösterir.
+pub async fn cleanup_duplicates(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+    let dry_run = body.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(true);
+    let engine = state.engine.lock().await;
+    let client = match engine.client.as_ref() {
+        Some(client) => client,
+        None => return Json(json!({ "error": "bağlı değil" })),
+    };
+    let mut iterator = client.iter_messages(grammers_tl_types::types::InputPeerSelf {});
+    let mut by_name: std::collections::HashMap<String, Vec<i32>> = std::collections::HashMap::new();
+    while let Some(message) = iterator.next().await.ok().flatten() {
+        if crate::virtual_tree::parse_index(&message.text().to_string()).is_some() { continue; }
+        if let Some(media) = message.media() {
+            if let Some((raw, _)) = crate::engine::transfer::media_info(&media) {
+                by_name.entry(raw).or_default().push(message.id());
+            }
+        }
+    }
+    let mut doomed: Vec<i32> = Vec::new();
+    let mut report: Vec<Value> = Vec::new();
+    for (name, mut ids) in by_name {
+        if ids.len() < 2 { continue; }
+        ids.sort_unstable();
+        let keep = *ids.last().unwrap();
+        let extra: Vec<i32> = ids.into_iter().filter(|id| *id != keep).collect();
+        report.push(json!({ "name": name, "keep": keep, "delete": extra.len() }));
+        doomed.extend(extra);
+    }
+    report.sort_by(|a, b| b["delete"].as_u64().cmp(&a["delete"].as_u64()));
+    if dry_run {
+        return Json(json!({
+            "dry_run": true,
+            "duplicate_groups": report.len(),
+            "would_delete": doomed.len(),
+            "groups": report,
+        }));
+    }
+    let mut deleted = 0usize;
+    let mut failures = 0usize;
+    for chunk in doomed.chunks(90) {
+        match client.delete_messages(grammers_tl_types::types::InputPeerSelf {}, chunk).await {
+            Ok(_) => deleted += chunk.len(),
+            Err(_) => failures += chunk.len(),
+        }
+    }
+    Json(json!({ "dry_run": false, "deleted": deleted, "failed": failures, "groups": report }))
+}

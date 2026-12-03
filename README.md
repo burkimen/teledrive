@@ -19,6 +19,17 @@ English documentation: [README_EN.md](README_EN.md)
 - **Parçalı yükleme:** 2 GB üzeri dosyalar otomatik parçalanır, indirirken birleştirilir.
 - **Türkçe ve İngilizce arayüz:** Dil dosyası ekleyerek yeni dil eklenebilir.
 
+## Sürücü
+
+`T:` gibi bir harf, yerel klasörü Windows sürücüsü olarak gösterir (`subst`).
+Dosya işlemleri işletim sisteminin kendi dosya sistemi üzerinden yürür; bu yüzden
+listeleme anlıktır ve motor çökse bile sürücü çalışmaya devam eder.
+
+Telegram senkronizasyonu arka planda sürer: klasöre koyduğunuz dosya yüklenir,
+başka cihazdan yüklenen dosya indirilir.
+
+WinFsp gerekmez. Daha önce kurduysanız kaldırabilirsiniz.
+
 ## Kurulum
 
 Şu an dağıtım GitHub Releases üzerinden yapılır:

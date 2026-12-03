@@ -26,7 +26,8 @@ export default function OverviewView(props) {
   const { engine, auth, syncBusy, onSync, onClearFailures } = props;
   const { status, files, settings, drives, authorized, needsPassword, winfsp } = engine;
 
-  const setupComplete = authorized && Boolean(winfsp?.ready) && drives.length > 0;
+  // Sürücü artık WinFsp gerektirmiyor; bağlı bir harf yeterli.
+  const setupComplete = authorized && drives.length > 0;
   const transfer = status.transfer || {};
   const hasTransfer = transfer.files_total > 0 || transfer.bytes_total > 0;
   const lastSync = status.last_sync

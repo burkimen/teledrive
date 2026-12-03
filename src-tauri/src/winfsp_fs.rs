@@ -16,6 +16,12 @@ use winfsp::host::{FileSystemHost, VolumeParams};
 use winfsp::U16CStr;
 use winfsp_sys::{FILE_ACCESS_RIGHTS, FILE_FLAGS_AND_ATTRIBUTES};
 
+/// Son çağrılan dizin okumalarında Windows'un verdiği marker'lar.
+/// read_directory'nin neden ilerlemediğini görmek için tutulur.
+pub static MARKER_TRACE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub static RDIR_STATS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static RDIR_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub struct PassthroughFs {
     pub root: PathBuf,
     pub dir_buf: DirBuffer,
@@ -291,6 +297,12 @@ impl FileSystemContext for PassthroughFs {
         // bekler; FspFileSystemReadDirectoryBuffer marker'a göre konumlanır.
         // reset=false ile acquire etmek NTSTATUS hatası verir.
         let reset = true;
+        let marker_text = marker.inner_as_cstr().map(to_string).unwrap_or_else(|| "<yok>".to_string());
+        RDIR_STATS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut trace) = MARKER_TRACE.lock() {
+            trace.push(marker_text);
+            if trace.len() > 6 { trace.remove(0); }
+        }
         let lock = self.dir_buf.acquire(reset, None)?;
         if reset {
             for name in [".", ".."] {
@@ -310,11 +322,13 @@ impl FileSystemContext for PassthroughFs {
                 lock.write(&mut di)?;
             }
         }
-        // KRİTİK: tampon okunmadan önce kilit BIRAKILMALI. Kilit tutulurken
-        // FspFileSystemReadDirectoryBuffer çağrılırsa Windows "Parametre
-        // hatalı" (STATUS_INVALID_PARAMETER) döndürür.
-        drop(lock);
+        // Tampon, kilit ELDEYKEN okunmalı. Bırakıldıktan sonra okumak her
+        // çağrıda yalnızca ilk girişi (158 bayt) döndürüyordu; Windows aynı
+        // marker'ı sonsuza kadar tekrar istiyor (ölçüm: 18 sn'de 3753 çağrı,
+        // hepsi aynı marker) ve Explorer'da aynı dosya yüzlerce kez listeleniyor.
         let n = self.dir_buf.read(marker, buffer);
+        RDIR_BYTES.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+        drop(lock);
         Ok(n)
     }
 

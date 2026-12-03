@@ -1,12 +1,23 @@
-[21:52:14] === TeleDrive dayanıklılık testi ===
-[21:52:23] mount: {'ok': True}
-[21:52:23] OK       fsync (FlushFileBuffers)  [0.01 sn]
-[21:52:23] OK       Türkçe / emoji / 180 karakter / gizli  [0.02 sn]
-[21:52:23] OK       sıfır baytlık dosya  [0.00 sn]
-[21:52:23]          64 MB: yazma 1336 MB/s, okuma 1122 MB/s
-[21:52:23] OK       aktarım hızı 64 MB  [0.11 sn]
-[21:52:23] OK       derinlik 20: oluştur  [0.00 sn]
-[21:53:03] ASKIDA   derinlik 20: listele  (>40 sn)
-[21:54:03] ASKIDA   derinlik 20: sil  (>60 sn)
-[21:54:03] OK       derinlik 40: oluştur  [0.00 sn]
-[21:54:43] ASKIDA   derinlik 40: listele  (>40 sn)
+[00:22:40] === TeleDrive dayanıklılık testi ===
+[00:22:48] mount: {'ok': True}
+[00:22:48] OK       fsync (FlushFileBuffers)  [0.00 sn]
+[00:22:48] OK       Türkçe / emoji / 180 karakter / gizli  [0.00 sn]
+[00:22:48] OK       sıfır baytlık dosya  [0.00 sn]
+[00:22:48]          64 MB: yazma 3257 MB/s, okuma 2592 MB/s
+[00:22:48] OK       aktarım hızı 64 MB  [0.05 sn]
+[00:22:48] OK       derinlik 20: oluştur  [0.00 sn]
+[00:22:48] OK       derinlik 20: listele  [0.00 sn]
+[00:22:48] OK       derinlik 20: sil  [0.00 sn]
+[00:22:48] OK       derinlik 40: oluştur  [0.01 sn]
+[00:22:48] OK       derinlik 40: listele  [0.01 sn]
+[00:22:48] OK       derinlik 40: sil  [0.01 sn]
+[00:22:48] OK       derinlik 60: oluştur  [0.01 sn]
+[00:22:48] OK       derinlik 60: listele  [0.01 sn]
+[00:22:48] OK       derinlik 60: sil  [0.01 sn]
+[00:22:48]          500 dosya: 0.14 sn (3675 dosya/sn)
+[00:22:48] OK       500 küçük dosya  [0.22 sn]
+[00:22:48] OK       8 eşzamanlı 512 KB yazma  [0.01 sn]
+[00:22:51]          motor öldürüldü: sürücü hâlâ yanıt veriyor
+[00:22:52] HATA AssertionError: sürücü hâlâ yanıt veriyor motor zorla öldürülünce sürücü düşüyor  [3.18 sn]
+[00:23:01]          yeniden başlatma sonrası bağlı sürücüler: {'mounted': ['T:']}
+[00:23:01] === bitti ===

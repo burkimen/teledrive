@@ -144,6 +144,18 @@ impl FileSystemContext for PassthroughFs {
         Ok(n as u32)
     }
 
+    /// Windows `FlushFileBuffers` çağırır; uygulanmazsa `fsync` çağıran her
+    /// program "Bad file descriptor" alır (ofis, video kaydı, veritabanı).
+    fn flush(&self, context: Option<&Self::FileContext>, file_info: &mut FileInfo) -> winfsp::Result<()> {
+        if let Some(path) = context {
+            if let Ok(handle) = OpenOptions::new().write(true).open(path) {
+                let _ = handle.sync_all();
+            }
+            fill_info(path, file_info);
+        }
+        Ok(())
+    }
+
     /// Dosya boyutunu ayarlar. Windows her yazmada bunu çağırır; eksikse
     /// işlem "Yanlış işlev" (ERROR_INVALID_FUNCTION) ile düşer.
     fn set_file_size(

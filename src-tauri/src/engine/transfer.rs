@@ -38,7 +38,7 @@ impl Engine {
         self.progress.set_active(&name);
         let peer = tl::types::InputPeerSelf {};
         if size <= 1_900_000_000 {
-            let up = client.upload_file(&p).await.map_err(|e| e.to_string())?;
+            let up = crate::engine::retry_flood(|| client.upload_file(&p)).await?;
             client.send_message(peer, grammers_client::message::InputMessage::new().text(name.clone()).file(up)).await
                 .map_err(|e| e.to_string())?;
         } else {
@@ -92,7 +92,7 @@ impl Engine {
         // dosyaya indir, yalnizca basariliysa hedefe atomik olarak tasI.
         let tmp = download_tmp_path(&self.local_dir, &name);
         if let Some(media) = msg.media() {
-            if let Err(e) = client.download_media(&media, &tmp).await {
+            if let Err(e) = crate::engine::retry_flood(|| client.download_media(&media, &tmp)).await {
                 discard_tmp(&tmp);
                 return Err(format!("İndirme başarısız, mevcut dosya korundu: {}", e));
             }

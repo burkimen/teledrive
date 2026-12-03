@@ -140,7 +140,7 @@ impl Engine {
                                 download_errors.push(format!("{} parça {}: mesaj bulunamadı", base, idx));
                                 ok = false;
                             } else if let Some(media) = msg.media() {
-                                if let Err(e) = client.download_media(&media, &part_tmp).await {
+                                if let Err(e) = crate::engine::retry_flood(|| client.download_media(&media, &part_tmp)).await {
                                     download_errors.push(format!("{} parça {}: {}", base, idx, e));
                                     ok = false;
                                 } else {
@@ -230,7 +230,7 @@ impl Engine {
                         self.progress.set_active(&name);
                         self.progress.add_total(1, expected);
                         let tmp = download_tmp_path(&self.local_dir, &name);
-                        match client.download_media(&media, &tmp).await {
+                        match crate::engine::retry_flood(|| client.download_media(&media, &tmp)).await {
                             Ok(()) => match finalize_download(&tmp, &target) {
                                 Ok(()) => {
                                     downloaded += 1;

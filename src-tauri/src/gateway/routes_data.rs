@@ -31,6 +31,8 @@ pub fn status_payload(engine: &crate::engine::Engine, auth_check: &str) -> Value
         "last_sync_error": engine.last_sync_error,
         "transfer": engine.progress.as_json(),
         "remote_index_count": engine.remote_index.len(),
+        "storage_bytes": engine.remote_index.iter().map(|file| file.size).sum::<u64>(),
+        "storage_files": engine.remote_index.len(),
         "expires_in": match engine.qr_expires_at {
             Some(expires) => expires.saturating_sub(now_unix()),
             None => 0,

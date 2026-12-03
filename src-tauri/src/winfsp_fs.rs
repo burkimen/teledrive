@@ -19,9 +19,22 @@ use winfsp_sys::{FILE_ACCESS_RIGHTS, FILE_FLAGS_AND_ATTRIBUTES};
 pub struct PassthroughFs {
     pub root: PathBuf,
     pub dir_buf: DirBuffer,
+    /// `set_delete(true)` ile işaretlenen yollar; gerçek silme `cleanup`'ta olur.
+    pub pending_delete: std::sync::Mutex<std::collections::HashSet<PathBuf>>,
 }
 
 static HOST: std::sync::Mutex<Option<&'static mut FileSystemHost<PassthroughFs>>> = std::sync::Mutex::new(None);
+
+fn debug_note(line: &str) {
+    if std::env::var("TELEDRIVE_DEBUG").is_err() { return; }
+    let dir = std::env::var("APPDATA").map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from(".")).join("TeleDrive");
+    let _ = std::fs::create_dir_all(&dir);
+    use std::io::Write as _;
+    if let Ok(mut handle) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("mount-debug.log")) {
+        let _ = writeln!(handle, "{}", line);
+    }
+}
 
 fn to_string(name: &U16CStr) -> String {
     String::from_utf16_lossy(name.as_slice())
@@ -83,7 +96,21 @@ impl FileSystemContext for PassthroughFs {
     ) -> winfsp::Result<Self::FileContext> {
         let p = safe_local_path(&self.root, &to_string(file_name))
             .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
-        if !p.exists() { return Err(windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND.into()); }
+        // Windows bir dosyayı kaydederken `open` çağrısı gelebilir; dosya
+        // yoksa hata dönmek yazmayı tamamen engeller (kullanıcı kaydedemez).
+        // Üst dizin yoksa oluşturulmaz: yol gerçekten geçersizse hata doğrudur.
+        if !p.exists() {
+            debug_note(&format!("open yok -> oluştur: {:?} opts={:#x}", p, _create_options));
+            let creatable = _create_options & 0x0000_0001 == 0; // not FILE_DIRECTORY_FILE
+            if creatable && p.parent().map(|parent| parent.exists()).unwrap_or(false) {
+                File::create(&p).map_err(|error| {
+                    debug_note(&format!("open-create HATA {:?}: {}", p, error));
+                    windows::Win32::Foundation::STATUS_ACCESS_DENIED
+                })?;
+            } else {
+                return Err(windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND.into());
+            }
+        }
         // KRİTİK: dosya/dizin bilgisi burada doldurulmalı. file_attributes=0
         // kalırsa Windows yolu ne dosya ne dizin sayar ve QueryDirectory
         // hiç çağrılmaz — sonuç: erişimde "Parametre hatalı" (87).
@@ -117,6 +144,112 @@ impl FileSystemContext for PassthroughFs {
         Ok(n as u32)
     }
 
+    /// Dosya boyutunu ayarlar. Windows her yazmada bunu çağırır; eksikse
+    /// işlem "Yanlış işlev" (ERROR_INVALID_FUNCTION) ile düşer.
+    fn set_file_size(
+        &self,
+        context: &Self::FileContext,
+        new_size: u64,
+        _set_allocation_size: bool,
+        file_info: &mut FileInfo,
+    ) -> winfsp::Result<()> {
+        let handle = OpenOptions::new().write(true).open(context)
+            .map_err(|error| {
+                debug_note(&format!("set_file_size HATA {:?}: {}", context, error));
+                windows::Win32::Foundation::STATUS_ACCESS_DENIED
+            })?;
+        handle.set_len(new_size).map_err(|error| {
+            debug_note(&format!("set_len HATA {:?}: {}", context, error));
+            windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST
+        })?;
+        drop(handle);
+        fill_info(context, file_info);
+        Ok(())
+    }
+
+    /// Silme bayrağı. Windows önce işaretler, sonra `cleanup` gelir; işaret
+    /// saklanmazsa DeleteFile sessizce hiçbir şey yapmaz.
+    fn set_delete(&self, context: &Self::FileContext, _file_name: &U16CStr, delete: bool) -> winfsp::Result<()> {
+        if let Ok(mut marked) = self.pending_delete.lock() {
+            if delete { marked.insert(context.clone()); } else { marked.remove(context); }
+        }
+        Ok(())
+    }
+
+    fn get_security(
+        &self,
+        _context: &Self::FileContext,
+        _security_descriptor: Option<&mut [std::ffi::c_void]>,
+    ) -> winfsp::Result<u64> {
+        // Güvenlik tanımlayıcısı sağlanmıyor; 0 boyut "varsayılan" demektir.
+        Ok(0)
+    }
+
+    /// Yeniden adlandırma ve taşıma. Hedef varsa ve üzerine yazma istenmediyse
+    /// çakışma bildirilir; sessizce ezmek veri kaybıdır.
+    fn rename(
+        &self,
+        context: &Self::FileContext,
+        _file_name: &U16CStr,
+        new_file_name: &U16CStr,
+        replace_if_exists: bool,
+    ) -> winfsp::Result<()> {
+        let target = safe_local_path(&self.root, &to_string(new_file_name))
+            .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        if let Some(parent) = target.parent() { let _ = fs::create_dir_all(parent); }
+        if target.exists() && !replace_if_exists {
+            return Err(windows::Win32::Foundation::STATUS_OBJECT_NAME_COLLISION.into());
+        }
+        fs::rename(context, &target).map_err(|error| {
+            debug_note(&format!("rename HATA {:?} -> {:?}: {}", context, target, error));
+            winfsp::FspError::from(windows::Win32::Foundation::STATUS_ACCESS_DENIED)
+        })
+    }
+
+    /// Windows yazma sonrası temel bilgileri günceller. Varsayılan uygulama
+    /// STATUS_INVALID_DEVICE_REQUEST döndürdüğü için yazma "Yanlış işlev" ile
+    /// düşüyordu; burada bilgi tazelenip başarı bildirilir.
+    #[allow(clippy::too_many_arguments)]
+    fn set_basic_info(
+        &self,
+        context: &Self::FileContext,
+        _file_attributes: u32,
+        _creation_time: u64,
+        _last_access_time: u64,
+        last_write_time: u64,
+        _last_change_time: u64,
+        file_info: &mut FileInfo,
+    ) -> winfsp::Result<()> {
+        if last_write_time != 0 {
+            debug_note(&format!("set_basic_info {:?} write_time={}", context, last_write_time));
+        }
+        fill_info(context, file_info);
+        Ok(())
+    }
+
+    /// Var olan dosyayı keser. Bu olmadan `File::create` mevcut dosyada
+    /// başarısız oluyor ve sürücüye yazma tamamen engelleniyor.
+    fn overwrite(
+        &self,
+        context: &Self::FileContext,
+        _file_attributes: FILE_FLAGS_AND_ATTRIBUTES,
+        _replace_file_attributes: bool,
+        allocation_size: u64,
+        _extra_buffer: Option<&[u8]>,
+        file_info: &mut FileInfo,
+    ) -> winfsp::Result<()> {
+        debug_note(&format!("overwrite {:?} size={}", context, allocation_size));
+        let handle = OpenOptions::new().write(true).truncate(true).open(context)
+            .map_err(|error| {
+                debug_note(&format!("overwrite HATA {:?}: {}", context, error));
+                windows::Win32::Foundation::STATUS_ACCESS_DENIED
+            })?;
+        if allocation_size > 0 { let _ = handle.set_len(allocation_size); }
+        drop(handle);
+        fill_info(context, file_info);
+        Ok(())
+    }
+
     fn write(
         &self,
         context: &Self::FileContext,
@@ -130,6 +263,7 @@ impl FileSystemContext for PassthroughFs {
             .map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
         f.seek(SeekFrom::Start(offset)).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
         f.write_all(buffer).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
+        f.flush().map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
         fill_info(context, file_info);
         Ok(buffer.len() as u32)
     }
@@ -189,12 +323,20 @@ impl FileSystemContext for PassthroughFs {
         // NtCreateFile: FILE_DIRECTORY_FILE (0x1) = klasör oluşturma isteği.
         // Paylaşılan dosya sisteminde klasör, dosya olarak yanlış dosya olarak oluşturulmasın.
         const FILE_DIRECTORY_FILE: u32 = 0x00000001;
+        debug_note(&format!("create file={:?} path={:?} opts={:#x} is_dir={}", to_string(file_name), p, create_options, p.is_dir()));
         if p.is_dir() || (create_options & FILE_DIRECTORY_FILE) != 0 {
-            fs::create_dir_all(&p).map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+            fs::create_dir_all(&p).map_err(|error| {
+                debug_note(&format!("create_dir_all HATA {:?}: {}", p, error));
+                windows::Win32::Foundation::STATUS_ACCESS_DENIED
+            })?;
         }
         else {
             if let Some(parent) = p.parent() { fs::create_dir_all(parent).ok(); }
-            File::create(&p).map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+            File::create(&p).map_err(|error| {
+                debug_note(&format!("File::create HATA {:?}: {}", p, error));
+                windows::Win32::Foundation::STATUS_ACCESS_DENIED
+            })?;
+            debug_note(&format!("File::create OK {:?}", p));
         }
         let _ = file_info;
         Ok(p)
@@ -202,8 +344,12 @@ impl FileSystemContext for PassthroughFs {
 
     fn cleanup(&self, context: &Self::FileContext, file_name: Option<&U16CStr>, flags: u32) {
         // WinFsp: FSP_CLEANUP_FLAG_DELETE_ON_CLOSE (0x00000004)
-        if flags & 0x4 != 0 {
-            let _ = if context.is_dir() { fs::remove_dir(context) } else { fs::remove_file(context) };
+        let marked = self.pending_delete.lock().map(|mut set| set.remove(context)).unwrap_or(false);
+        if flags & 0x4 != 0 || marked {
+            let removed = if context.is_dir() { fs::remove_dir(context) } else { fs::remove_file(context) };
+            if let Err(error) = removed {
+                debug_note(&format!("cleanup silme HATA {:?}: {}", context, error));
+            }
         }
         let _ = file_name;
     }
@@ -230,7 +376,11 @@ fn ensure_dll_path() {
 pub fn mount(root: PathBuf, drive: &str) -> Result<(), String> {
     ensure_dll_path();
     winfsp::winfsp_init().map_err(|e| format!("WinFsp başlatılamadı: {}", e))?;
-    let fs = PassthroughFs { root, dir_buf: DirBuffer::new() };
+    let fs = PassthroughFs {
+        root,
+        dir_buf: DirBuffer::new(),
+        pending_delete: std::sync::Mutex::new(std::collections::HashSet::new()),
+    };
     // Boş FileSystemName / 0 sektör boyutu bazı Windows sürümlerinde
     // mount sonrası "Parametre hatalı" (ERROR_INVALID_PARAMETER) üretir.
     let mut params = VolumeParams::new();
@@ -267,6 +417,32 @@ pub fn mount(root: PathBuf, drive: &str) -> Result<(), String> {
     if !visible {
         host.unmount();
         return Err(format!("{} sürücüsü mount sonrası doğrulanamadı (Test-Path: {}); bağlantı geri alındı.", drive_root.display(), last_probe));
+    }
+
+    // Görünürlük tek başına kanıt değil: sürücüye gerçekten yazılıp okunabiliyor
+    // mu? Yazma/okuma başarısızsa "bağlandı" demek kullanıcıyı yanıltır.
+    let probe_file = drive_root.join(format!("_teledrive_selftest_{}.tmp", std::process::id()));
+    let _ = std::fs::remove_file(&probe_file);
+    let payload = b"teledrive-selftest";
+    let create_result = std::fs::File::create(&probe_file);
+    let create_ok = create_result.is_ok();
+    let write_ok = match create_result {
+        Ok(mut handle) => {
+            use std::io::Write as _;
+            let written = handle.write_all(payload).is_ok() && handle.flush().is_ok();
+            drop(handle);
+            written
+        }
+        Err(_) => false,
+    };
+    let read_ok = std::fs::read(&probe_file).map(|bytes| bytes == payload).unwrap_or(false);
+    let _ = std::fs::remove_file(&probe_file);
+    if !(create_ok && write_ok && read_ok) {
+        host.unmount();
+        return Err(format!(
+            "{} sürücüsü görünüyor ama yazma testi başarısız (oluşturma: {}, yazma: {}, okuma: {}); bağlantı geri alındı.",
+            drive_root.display(), create_ok, write_ok, read_ok
+        ));
     }
     let leaked: &'static mut FileSystemHost<PassthroughFs> = Box::leak(Box::new(host));
     // Mutex yerine static mut kullanmak, Tauri'nin birden fazla iş parçacığından

@@ -251,5 +251,7 @@
   "gateway.cliHint": "Controlled shutdown: teledrive gateway stop --allowed-yes in a terminal",
   "gateway.notRunning": "Gateway is not running",
   "gateway.port": "Port {port}",
-  "gateway.uptime": "Uptime {uptime}"
+  "gateway.uptime": "Uptime {uptime}",
+  "stat.storage": "Storage",
+  "stat.storageNote": "{count} files · on Telegram"
 }

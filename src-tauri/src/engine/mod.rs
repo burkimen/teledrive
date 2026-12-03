@@ -29,6 +29,44 @@ pub(crate) use core::new_cmd;
 pub(crate) use paths::*;
 pub(crate) use support::*;
 
+/// Telegram rate limits arrive as `FLOOD_WAIT_<seconds>` (or the premium
+/// variant). Failing the whole transfer on the first hit loses the file, so the
+/// call is retried after the requested pause. Three attempts is the ceiling:
+/// beyond that the error is reported instead of hanging forever.
+pub(crate) async fn retry_flood<T, E, F, Fut>(mut operation: F) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+    E: std::fmt::Display,
+{
+    let mut attempt = 0u32;
+    loop {
+        match operation().await {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                let message = error.to_string();
+                match flood_seconds(&message) {
+                    Some(seconds) if attempt < 3 => {
+                        let pause = seconds.min(300);
+                        tokio::time::sleep(std::time::Duration::from_secs(pause)).await;
+                        attempt += 1;
+                    }
+                    _ => return Err(message),
+                }
+            }
+        }
+    }
+}
+
+/// `FLOOD_WAIT_42` / `FLOOD_PREMIUM_WAIT_42` -> 42
+pub(crate) fn flood_seconds(message: &str) -> Option<u64> {
+    // Both spellings occur: FLOOD_WAIT_N and FLOOD_PREMIUM_WAIT_N.
+    let start = message.find("FLOOD_WAIT_").map(|index| index + "FLOOD_WAIT_".len())
+        .or_else(|| message.find("FLOOD_PREMIUM_WAIT_").map(|index| index + "FLOOD_PREMIUM_WAIT_".len()))?;
+    let digits: String = message[start..].chars().take_while(|character| character.is_ascii_digit()).collect();
+    if digits.is_empty() { None } else { digits.parse().ok() }
+}
+
 pub(crate) fn auth_err(e: impl std::fmt::Display) -> String {
     format!("Telegram yetki doğrulaması başarısız: {}", e)
 }

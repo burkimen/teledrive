@@ -251,5 +251,7 @@
   "gateway.cliHint": "Kontrollü kapatma: Terminalde teledrive gateway stop --allowed-yes",
   "gateway.notRunning": "Gateway çalışmıyor",
   "gateway.port": "Port {port}",
-  "gateway.uptime": "Çalışma süresi {uptime}"
+  "gateway.uptime": "Çalışma süresi {uptime}",
+  "stat.storage": "Depolama",
+  "stat.storageNote": "{count} dosya · Telegram'da"
 }

@@ -382,5 +382,12 @@ mod tests {
         assert_eq!(parse_settings_backup(
             r#"{"app":"TeleDrive","version":1,"cache_limit_gb":-1,"sync_interval_min":15}"#), None);
     }
-}
 
+    #[test]
+    fn flood_wait_is_parsed_from_telegram_error() {
+        assert_eq!(flood_seconds("request error: rpc error 420: FLOOD_WAIT_42"), Some(42));
+        assert_eq!(flood_seconds("FLOOD_PREMIUM_WAIT_180"), Some(180));
+        assert_eq!(flood_seconds("FLOOD_WAIT_"), None);
+        assert_eq!(flood_seconds("rpc error 400: AUTH_TOKEN_EXPIRED"), None);
+    }
+}

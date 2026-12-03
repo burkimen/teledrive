@@ -73,6 +73,9 @@ export default function OverviewView(props) {
         <StatCard label={t("stat.status")} value={authorized ? t("stat.statusActive") : t("stat.statusIdle")}
                   valueClass={authorized ? "green" : "dim"} note={t("stat.statusNote")}/>
         <StatCard label={t("stat.files")} value={files.length} note={t("stat.filesNote")}/>
+        <StatCard label={t("stat.storage")}
+                  value={formatBytes(status.storage_bytes || 0)}
+                  note={t("stat.storageNote", { count: status.storage_files || 0 })}/>
         <StatCard label={t("stat.cache")}
                   value={`${(settings.cache_used_bytes / 1073741824).toFixed(2)} GB`}
                   note={t("stat.cacheNote", { count: settings.cache_file_count, time: lastSync })}/>

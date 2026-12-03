@@ -176,7 +176,6 @@ export default function App() {
     } catch (error) { engine.notify("error", String(error)); }
   };
 
-  const goToDrive = () => { setTab("settings"); };
   const drives = engine.drives ?? EMPTY_ARRAY;
 
   return (
@@ -195,7 +194,9 @@ export default function App() {
 
         {tab === "overview" && (
           <OverviewView engine={engine} auth={auth} syncBusy={busy === "sync"}
-                        onSync={manualSync} onGoDrive={goToDrive}/>
+                        onSync={manualSync} letter={letter} setLetter={setLetter}
+                        onMount={mountDrive} onInstall={installWinfsp}
+                        onRecheck={engine.loadWinfsp} busy={busy === "mount" || busy === "winfsp"}/>
         )}
 
         {tab === "files" && (
@@ -208,6 +209,7 @@ export default function App() {
             engine={engine} auth={auth} busy={busy} letter={letter} setLetter={setLetter}
             onAskLogout={askLogout} onGoOverview={() => setTab("overview")}
             onMount={mountDrive} onUnmount={unmountDrive} onInstall={installWinfsp}
+            onRecheck={engine.loadWinfsp}
             onOpenFolder={openFolder} onSave={saveSettings} onClearCache={clearCache}
             onBackup={backupSettings} onRestore={restoreSettings}
             onSetAutostart={toggleAutostart}

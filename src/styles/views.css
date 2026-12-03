@@ -136,3 +136,47 @@
   .nav-item span { display: none; }
   .side-foot { display: none; }
 }
+
+
+/* ------------------------------------------------------ kurulum akışı -- */
+
+.setup { display: flex; flex-direction: column; gap: var(--sp-5); }
+
+.setup-steps {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--surface); border: 1px solid var(--line-soft);
+  border-radius: var(--r-lg);
+}
+
+.setup-step { display: flex; align-items: center; gap: var(--sp-2); }
+.setup-num {
+  width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: var(--fs-xs); font-weight: 700;
+  background: var(--surface-2); color: var(--text-faint);
+  border: 1px solid var(--line);
+}
+.setup-step.active .setup-num { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.setup-step.done .setup-num { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+.setup-label { font-size: var(--fs-sm); color: var(--text-faint); font-weight: 600; }
+.setup-step.active .setup-label { color: var(--text); }
+.setup-step.done .setup-label { color: var(--green); }
+.setup-line { flex: 1; height: 1px; background: var(--line); }
+.setup-line.done { background: var(--green); opacity: .5; }
+
+/* -------------------------------------------------- otomatik QR onayı -- */
+
+.auto-probe {
+  display: flex; align-items: center; gap: var(--sp-2);
+  font-size: var(--fs-sm); color: var(--text-dim);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2); border-radius: var(--r-sm);
+  border: 1px solid var(--line-soft);
+}
+.probe-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--text-faint); flex: 0 0 auto;
+}
+.probe-dot.on { background: var(--accent); animation: probe 1.2s ease-in-out infinite; }
+@keyframes probe { 0%,100% { opacity: .35; transform: scale(.85) } 50% { opacity: 1; transform: scale(1.15) } }

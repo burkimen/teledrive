@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
+const AUTO_PROBE_MS = 8000;
+
 /**
- * QR and phone sign-in, including the two-step password step that Telegram
- * requires after a QR approval. Kept apart from the engine state so the
- * overview view stays a presentation layer.
+ * QR and phone sign-in. After the QR is shown the app probes Telegram on its
+ * own every few seconds, so the user only scans and waits. Manual confirm is
+ * kept as a fallback when the automatic probe cannot reach the network.
  */
 export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
   const [qr, setQr] = useState("");
@@ -17,8 +19,10 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
   const [password, setPassword] = useState("");
   const [tfaError, setTfaError] = useState("");
   const [busy, setBusy] = useState("");
+  const [probing, setProbing] = useState(false);
   const refreshBusy = useRef(false);
   const bootBusy = useRef(false);
+  const probeBusy = useRef(false);
 
   const applyQr = useCallback((raw) => {
     if (!raw || raw === "already") return;
@@ -41,17 +45,22 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
     finally { setBusy(""); }
   }, [applyQr, onChanged, notify]);
 
-  const confirmQr = useCallback(async () => {
-    setBusy("qr");
+  const confirmQr = useCallback(async (silent = false) => {
+    if (!silent) setBusy("qr");
     try {
       const result = await invoke("qr_confirm", { generation: qrGeneration });
       if (result === "authorized") notify("ok", t("msg.qrAuthorized"));
-      else if (result === "waiting_scan") notify("info", t("msg.qrWaiting"));
       else if (result === "password_needed") notify("info", t("msg.qrPassword"));
       else if (result === "2fa_phone_required") { notify("info", t("msg.qrSwitchPhone")); setMode("phone"); }
+      else if (result === "waiting_scan" && !silent) notify("info", t("msg.qrWaiting"));
       await onChanged();
-    } catch (error) { notify("error", String(error)); }
-    finally { setBusy(""); }
+      return result;
+    } catch (error) {
+      if (!silent) notify("error", String(error));
+      return null;
+    } finally {
+      if (!silent) setBusy("");
+    }
   }, [qrGeneration, notify, onChanged, t]);
 
   const sendCode = useCallback(async () => {
@@ -120,9 +129,28 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
     return () => clearInterval(timer);
   }, [authorized, needsPassword, qr, applyQr]);
 
+  // Automatic approval probe: the user scans and does nothing else.
+  useEffect(() => {
+    if (authorized || needsPassword || !qr || mode !== "qr") return undefined;
+    const timer = setInterval(async () => {
+      if (probeBusy.current) return;
+      probeBusy.current = true;
+      setProbing(true);
+      try {
+        const result = await invoke("qr_confirm", { generation: qrGeneration });
+        if (result === "password_needed") notify("info", t("msg.qrPassword"));
+        if (result === "authorized") notify("ok", t("msg.qrAuthorized"));
+        await onChanged();
+      } catch { /* keep probing */ }
+      setProbing(false);
+      probeBusy.current = false;
+    }, AUTO_PROBE_MS);
+    return () => clearInterval(timer);
+  }, [authorized, needsPassword, qr, mode, qrGeneration, notify, onChanged, t]);
+
   return {
     qr, qrExpiresIn, mode, setMode, phone, setPhone, code, setCode, phoneSent,
-    password, setPassword, tfaError, busy,
+    password, setPassword, tfaError, busy, probing,
     startQr, confirmQr, sendCode, confirmCode, confirmPassword, reset,
   };
 }

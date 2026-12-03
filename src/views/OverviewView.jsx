@@ -3,26 +3,34 @@ import Icon from "../components/Icon";
 import StatCard from "../components/StatCard";
 import AuthPanel from "./auth/AuthPanel";
 import PasswordPanel from "./auth/PasswordPanel";
+import SetupFlow from "./setup/SetupFlow";
 import { useI18n } from "../i18n";
 import { formatBytes } from "../format/bytes";
 
 const POLL_SECONDS = 8;
 const DEBOUNCE_SECONDS = 6;
 
-export default function OverviewView({ engine, auth, syncBusy, onSync, onGoDrive }) {
+export default function OverviewView(props) {
   const { t } = useI18n();
-  const { status, files, settings, drives, authorized, needsPassword, localDir } = engine;
+  const { engine, auth, syncBusy, onSync } = props;
+  const { status, files, settings, drives, authorized, needsPassword, winfsp } = engine;
+
+  const setupComplete = authorized && Boolean(winfsp?.ready) && drives.length > 0;
   const transfer = status.transfer || {};
   const hasTransfer = transfer.files_total > 0 || transfer.bytes_total > 0;
   const lastSync = status.last_sync
     ? new Date(status.last_sync * 1000).toLocaleTimeString()
     : t("stat.cacheNever");
 
+  if (!setupComplete) {
+    return <SetupFlow {...props}/>;
+  }
+
   return (
     <>
       {needsPassword
         ? <PasswordPanel auth={auth} hint={status.password_hint}/>
-        : <AuthPanel auth={auth} authorized={authorized} onSync={onSync} syncBusy={syncBusy} onGoDrive={onGoDrive}/>}
+        : <AuthPanel auth={auth} authorized={authorized} onSync={onSync} syncBusy={syncBusy}/>}
 
       {status.last_sync_error && (
         <div className="note err">
@@ -62,25 +70,16 @@ export default function OverviewView({ engine, auth, syncBusy, onSync, onGoDrive
       )}
 
       <div className="stat-grid">
-        <StatCard
-          label={t("stat.status")}
-          value={authorized ? t("stat.statusActive") : t("stat.statusIdle")}
-          valueClass={authorized ? "green" : "dim"}
-          note={t("stat.statusNote")}
-        />
+        <StatCard label={t("stat.status")} value={authorized ? t("stat.statusActive") : t("stat.statusIdle")}
+                  valueClass={authorized ? "green" : "dim"} note={t("stat.statusNote")}/>
         <StatCard label={t("stat.files")} value={files.length} note={t("stat.filesNote")}/>
-        <StatCard
-          label={t("stat.cache")}
-          value={`${(settings.cache_used_bytes / 1073741824).toFixed(2)} GB`}
-          note={t("stat.cacheNote", { count: settings.cache_file_count, time: lastSync })}
-        />
-        <StatCard
-          label={t("stat.drive")}
-          value={drives.length ? drives.join(", ") : t("stat.driveNone")}
-          valueClass={drives.length ? "green" : "dim"}
-          note={t("stat.driveNote")}
-        />
-        <StatCard label={t("stat.localDir")} value={localDir} valueClass="mono" note={t("stat.localDirNote")} title={localDir}/>
+        <StatCard label={t("stat.cache")}
+                  value={`${(settings.cache_used_bytes / 1073741824).toFixed(2)} GB`}
+                  note={t("stat.cacheNote", { count: settings.cache_file_count, time: lastSync })}/>
+        <StatCard label={t("stat.drive")} value={drives.length ? drives.join(", ") : t("stat.driveNone")}
+                  valueClass={drives.length ? "green" : "dim"} note={t("stat.driveNote")}/>
+        <StatCard label={t("stat.localDir")} value={engine.localDir} valueClass="mono"
+                  note={t("stat.localDirNote")} title={engine.localDir}/>
         <StatCard label={t("stat.engine")} value="Rust · grammers" valueClass="dim" note={t("stat.engineNote")}/>
       </div>
 

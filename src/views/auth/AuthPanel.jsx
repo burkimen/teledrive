@@ -3,7 +3,7 @@ import Icon from "../../components/Icon";
 import { useI18n } from "../../i18n";
 
 /** Sign-in card: QR mode, phone mode and the connected summary. */
-export default function AuthPanel({ auth, authorized, onSync, syncBusy, onGoDrive }) {
+export default function AuthPanel({ auth, authorized, onSync, syncBusy, onGoDrive, compact = false }) {
   const { t } = useI18n();
 
   return (
@@ -26,11 +26,15 @@ export default function AuthPanel({ auth, authorized, onSync, syncBusy, onGoDriv
 
         {!authorized && auth.mode === "qr" && (
           <div className="stack">
-            <button className="btn primary lg" onClick={auth.confirmQr} disabled={auth.busy === "qr"}>
-              <Icon name="check" size={18}/> {t("auth.qr.confirm")}
-            </button>
+            <div className="auto-probe">
+              <span className={"probe-dot" + (auth.probing ? " on" : "")}/>
+              {auth.probing ? t("setup.qr.auto") : t("setup.qr.scanned")}
+            </div>
             <button className="btn ghost" onClick={auth.startQr} disabled={auth.busy === "qr"}>
               <Icon name="refresh" size={16}/> {t("auth.qr.new")}
+            </button>
+            <button className="btn outline" onClick={() => auth.confirmQr()}>
+              <Icon name="check" size={16}/> {t("auth.qr.confirm")}
             </button>
             <div className="hint-text">{t("auth.qr.hint")}</div>
           </div>
@@ -69,9 +73,11 @@ export default function AuthPanel({ auth, authorized, onSync, syncBusy, onGoDriv
             <button className="btn primary" onClick={onSync} disabled={syncBusy}>
               <Icon name="refresh" size={16}/> {syncBusy ? t("sync.busy") : t("sync.now")}
             </button>
-            <button className="btn ghost" onClick={onGoDrive}>
-              <Icon name="drive" size={16}/> {t("sync.toDrive")}
-            </button>
+            {!compact && onGoDrive && (
+              <button className="btn ghost" onClick={onGoDrive}>
+                <Icon name="drive" size={16}/> {t("sync.toDrive")}
+              </button>
+            )}
           </div>
         )}
       </div>

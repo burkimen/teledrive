@@ -529,7 +529,10 @@ pub fn run() {
                 })
                 .on_menu_event(|app, event| {
                     match event.id().as_ref() {
-                        "quit" => app.exit(0),
+                        "quit" => {
+                            crate::winfsp_fs::unmount();
+                            app.exit(0);
+                        }
                         "clean" => {
                             if let Some(w) = app.get_webview_window("main") {
                                 let _ = w.show();
@@ -550,6 +553,14 @@ pub fn run() {
             Ok(())
         })
         .manage(AppState { engine: Mutex::new(Engine::new()) })
+        // Pencereyi kapatmak uygulamayı öldürmez: kabuk gizlenir, motor ve
+        // sürücü çalışmaya devam eder. Gerçek çıkış tepsi menüsündendir.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             local_fingerprint,
             logout,status, qr_start, qr_check, qr_confirm, phone_start, phone_confirm, list_files, upload, download, sync_all, mount, unmount, open_folder, winfsp_status, winfsp_install, logout, delete_file, set_autostart, password_confirm, drive_status, get_settings, set_settings, backup_settings, restore_settings, cleanup_cache, read_range])

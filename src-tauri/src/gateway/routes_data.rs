@@ -190,3 +190,44 @@ pub async fn clear_failures(State(state): State<SharedState>) -> Json<Value> {
     engine.log("Hata defteri temizlendi");
     Json(json!({ "ok": true }))
 }
+
+/// Telegram tarafındaki gerçek durum: kaç medya mesajı var, aynı isim kaç kez
+/// yüklenmiş. Senkronizasyonun kopya üretip üretmediğini bu ölçer.
+pub async fn diagnose(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+    let limit = body.get("limit").and_then(|v| v.as_u64()).unwrap_or(3000) as usize;
+    let engine = state.engine.lock().await;
+    let client = match engine.client.as_ref() {
+        Some(client) => client,
+        None => return Json(json!({ "error": "bağlı değil" })),
+    };
+    let mut iterator = client.iter_messages(grammers_tl_types::types::InputPeerSelf {});
+    let mut media_total = 0usize;
+    let mut scanned = 0usize;
+    let mut names: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut index_messages = 0usize;
+    let mut oldest_id = 0i32;
+    while let Some(message) = iterator.next().await.ok().flatten() {
+        scanned += 1;
+        oldest_id = message.id();
+        let text = message.text().to_string();
+        if crate::virtual_tree::parse_index(&text).is_some() { index_messages += 1; continue; }
+        if let Some(media) = message.media() {
+            if let Some((raw, _)) = crate::engine::transfer::media_info(&media) {
+                media_total += 1;
+                *names.entry(raw).or_insert(0) += 1;
+            }
+        }
+        if scanned >= limit { break; }
+    }
+    let mut worst: Vec<(String, usize)> = names.into_iter().filter(|(_, count)| *count > 1).collect();
+    worst.sort_by(|a, b| b.1.cmp(&a.1));
+    worst.truncate(10);
+    Json(json!({
+        "scanned": scanned,
+        "media_messages": media_total,
+        "index_messages": index_messages,
+        "oldest_scanned_id": oldest_id,
+        "duplicated_names": worst,
+        "distinct_names": media_total - worst.iter().map(|(_, c)| c - 1).sum::<usize>(),
+    }))
+}

@@ -19,7 +19,7 @@ mod paths;
 mod settings;
 pub(crate) mod support;
 mod sync;
-mod transfer;
+pub(crate) mod transfer;
 
 #[cfg(test)]
 mod tests;

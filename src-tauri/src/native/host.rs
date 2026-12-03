@@ -13,15 +13,16 @@ use crate::native::state::FsState;
 use crate::native::wide::{self, STATUS_SUCCESS};
 use crate::virtual_tree::TreeFile;
 
-// WinFsp `\Device\` önekini kendi ekler; çıplak ad vermek gerekir.
-const DEVICE: &str = "TeleDrive";
+// WinFsp aygıt adını kendisi seçer: disk birimi için `WinFsp.Disk`.
+// (`Prefix` doluysa ağ birimi olarak `WinFsp.Net` kullanılır.)
+const DEVICE: &str = "WinFsp.Disk";
 
 pub struct NativeHost {
     file_system: *mut FSP_FILE_SYSTEM,
     // Tablo ve parametreler, WinFsp yaşadığı sürece bellekte kalmalı.
     _interface: Box<FSP_FILE_SYSTEM_INTERFACE>,
     _params: Box<FSP_FSCTL_VOLUME_PARAMS>,
-    _state: Box<FsState>,
+    _state: Arc<FsState>,
     _device: Vec<u16>,
     mount_point: Vec<u16>,
 }
@@ -39,10 +40,12 @@ impl NativeHost {
         dll::load()?;
         let params = params::build("TeleDrive");
         let interface = interface::build();
-        let state = Box::new(FsState::new(root, remote, gateway));
+        let state = Arc::new(FsState::new(root, remote, gateway));
+        crate::native::state::install(state.clone());
         let device = wide::wide(OsStr::new(DEVICE));
         let mount_point = wide::wide(OsStr::new(&format!("{}:", letter.trim_end_matches(':'))));
 
+        eprintln!("[td] create device={}", DEVICE);
         let mut file_system: *mut FSP_FILE_SYSTEM = std::ptr::null_mut();
         let created = unsafe {
             FspFileSystemCreate(
@@ -61,7 +64,11 @@ impl NativeHost {
                 file_system,
                 FSP_FILE_SYSTEM_OPERATION_GUARD_STRATEGY_FSP_FILE_SYSTEM_OPERATION_GUARD_STRATEGY_COARSE,
             );
-            FspFileSystemSetMountPoint(file_system, mount_point.as_ptr() as *mut u16);
+            let mounted = FspFileSystemSetMountPoint(file_system, mount_point.as_ptr() as *mut u16);
+            if mounted != STATUS_SUCCESS {
+                FspFileSystemDelete(file_system);
+                return Err(format!("Mount noktası ayarlanamadı: {:#x}", mounted));
+            }
             let started = FspFileSystemStartDispatcher(file_system, 0);
             if started != STATUS_SUCCESS {
                 FspFileSystemDelete(file_system);

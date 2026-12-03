@@ -18,5 +18,11 @@ pub fn build(file_system_name: &str) -> Box<FSP_FSCTL_VOLUME_PARAMS> {
     params.VolumeSerialNumber = 0x5444_5256; // "TDRV"
     wide::copy_into(&mut params.FileSystemName, file_system_name);
     params.set_CaseSensitiveSearch(0);
+    // WinFsp başlatma gereklilikleri; eksik olursa birim oluşmaz ya da
+    // tampon yönetimi bozulur (bkz. winfsp/winfsp#55).
+    params.set_AlwaysUseDoubleBuffering(1);
+    params.set_HardLinks(0);
+    params.set_UmFileContextIsFullContext(0);
+    params.set_UmFileContextIsUserContext2(1);
     params
 }

@@ -12,6 +12,7 @@ pub unsafe extern "C" fn get_volume_info(
     _file_system: *mut FSP_FILE_SYSTEM,
     volume_info: *mut FSP_FSCTL_VOLUME_INFO,
 ) -> NTSTATUS {
+    eprintln!("[td] get_volume_info");
     if volume_info.is_null() {
         return STATUS_SUCCESS;
     }

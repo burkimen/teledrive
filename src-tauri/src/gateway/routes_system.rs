@@ -34,11 +34,10 @@ pub async fn mount(State(state): State<SharedState>, Json(body): Json<Value>) ->
     // yüzlerce kez listeleniyor (88 dosya -> 88.226 öğe) ya da sürücü
     // kilitleniyordu. `subst` yerel klasörü harf olarak gösterir; işletim
     // sisteminin kendi dosya sistemi çalıştığı için listeleme doğru ve hızlı.
-    let mut engine = state.engine.lock().await;
-    match engine.mount(letter.clone()) {
-        Ok(()) => ok(),
-        Err(error) => fail(error),
-    }
+    let engine = state.engine.lock().await;
+    let root = engine.local_dir.clone();
+    drop(engine);
+    match crate::winfsp_fs::mount(root, &letter) { Ok(()) => ok(), Err(error) => fail(error) }
 }
 
 

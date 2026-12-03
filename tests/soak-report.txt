@@ -1,23 +1,22 @@
-[00:22:40] === TeleDrive dayanıklılık testi ===
-[00:22:48] mount: {'ok': True}
-[00:22:48] OK       fsync (FlushFileBuffers)  [0.00 sn]
-[00:22:48] OK       Türkçe / emoji / 180 karakter / gizli  [0.00 sn]
-[00:22:48] OK       sıfır baytlık dosya  [0.00 sn]
-[00:22:48]          64 MB: yazma 3257 MB/s, okuma 2592 MB/s
-[00:22:48] OK       aktarım hızı 64 MB  [0.05 sn]
-[00:22:48] OK       derinlik 20: oluştur  [0.00 sn]
-[00:22:48] OK       derinlik 20: listele  [0.00 sn]
-[00:22:48] OK       derinlik 20: sil  [0.00 sn]
-[00:22:48] OK       derinlik 40: oluştur  [0.01 sn]
-[00:22:48] OK       derinlik 40: listele  [0.01 sn]
-[00:22:48] OK       derinlik 40: sil  [0.01 sn]
-[00:22:48] OK       derinlik 60: oluştur  [0.01 sn]
-[00:22:48] OK       derinlik 60: listele  [0.01 sn]
-[00:22:48] OK       derinlik 60: sil  [0.01 sn]
-[00:22:48]          500 dosya: 0.14 sn (3675 dosya/sn)
-[00:22:48] OK       500 küçük dosya  [0.22 sn]
-[00:22:48] OK       8 eşzamanlı 512 KB yazma  [0.01 sn]
-[00:22:51]          motor öldürüldü: sürücü hâlâ yanıt veriyor
-[00:22:52] HATA AssertionError: sürücü hâlâ yanıt veriyor motor zorla öldürülünce sürücü düşüyor  [3.18 sn]
-[00:23:01]          yeniden başlatma sonrası bağlı sürücüler: {'mounted': ['T:']}
-[00:23:01] === bitti ===
+[01:12:38] === TeleDrive dayanıklılık testi ===
+[01:12:47] mount: {'ok': True}
+[01:12:47] OK       fsync (FlushFileBuffers)  [0.00 sn]
+[01:12:47] OK       Türkçe / emoji / 180 karakter / gizli  [0.02 sn]
+[01:12:47] OK       sıfır baytlık dosya  [0.00 sn]
+[01:12:47]          64 MB: yazma 1548 MB/s, okuma 1287 MB/s
+[01:12:47] OK       aktarım hızı 64 MB  [0.10 sn]
+[01:12:47] OK       derinlik 20: oluştur  [0.02 sn]
+[01:12:47] OK       derinlik 20: listele  [0.04 sn]
+[01:12:47] OK       derinlik 20: sil  [0.03 sn]
+[01:12:47] OK       derinlik 40: oluştur  [0.03 sn]
+[01:12:47] OK       derinlik 40: listele  [0.07 sn]
+[01:12:48] OK       derinlik 40: sil  [0.07 sn]
+[01:12:48] OK       derinlik 60: oluştur  [0.05 sn]
+[01:12:48] OK       derinlik 60: listele  [0.11 sn]
+[01:12:48] OK       derinlik 60: sil  [0.10 sn]
+[01:12:50]          500 dosya: 0.89 sn (560 dosya/sn)
+[01:12:50] OK       500 küçük dosya  [2.03 sn]
+[01:12:50] OK       8 eşzamanlı 512 KB yazma  [0.03 sn]
+[01:12:53] HATA FileNotFoundError: [WinError 3] Sistem belirtilen yolu bulamıyor: 'T:\\' motor öldürülünce sürücü ayakta kalıyor  [3.16 sn]
+[01:13:02]          yeniden başlatma sonrası bağlı sürücüler: {'mounted': []}
+[01:13:02] === bitti ===

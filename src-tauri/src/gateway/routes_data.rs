@@ -35,6 +35,9 @@ pub fn status_payload(engine: &crate::engine::Engine, auth_check: &str) -> Value
         "storage_files": engine.remote_index.len(),
         "failed": engine.failed,
         "failed_count": engine.failed.len(),
+        "rdir_count": crate::winfsp_fs::RDIR_STATS.load(std::sync::atomic::Ordering::Relaxed),
+        "open_calls": crate::winfsp_fs::OPEN_CALLS.load(std::sync::atomic::Ordering::Relaxed),
+        "buffer_len": crate::winfsp_fs::RDIR_LEN.load(std::sync::atomic::Ordering::Relaxed),
         "expires_in": match engine.qr_expires_at {
             Some(expires) => expires.saturating_sub(now_unix()),
             None => 0,

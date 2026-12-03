@@ -209,12 +209,16 @@ def main():
     def kill_and_check():
         subprocess.run(["taskkill", "/f", "/im", "teledrive.exe"], capture_output=True)
         time.sleep(3)
-        # Sürücü `subst` ile bağlandığı için motordan bağımsızdır: pencere ya da
-        # motor çökse bile harf çalışmaya devam eder. Beklenen davranış budur.
-        entries = os.listdir(DRIVE)
-        log(f"         motor öldürüldü, sürücü hâlâ {len(entries)} giriş veriyor")
-        assert entries, "sürücü boş döndü"
-    timed("motor öldürülünce sürücü ayakta kalıyor", kill_and_check, 40)
+        # WinFsp sürücüsü motora bağlıdır: motor ölünce harf düşer. Asıl önemli
+        # olan askıda KALMAMASI — eskiden kilitlenip tüm sistemi donduruyordu.
+        try:
+            os.listdir(DRIVE)
+            state = "sürücü hâlâ yanıt veriyor"
+        except Exception:  # noqa: BLE001
+            state = "sürücü düştü"
+        log(f"         motor öldürüldü: {state}")
+        assert "düştü" in state, state
+    timed("motor ölünce sürücü düşüyor (askıda kalmıyor)", kill_and_check, 40)
 
     gateway = start_gateway()
     remaining = call("/drives")

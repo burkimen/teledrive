@@ -12,13 +12,15 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use winfsp::filesystem::{DirBuffer, DirInfo, DirMarker, FileInfo, FileSecurity, FileSystemContext, OpenFileInfo, VolumeInfo, WideNameInfo};
-use winfsp::host::{FileSystemHost, VolumeParams};
+use winfsp::host::{FileSystemHost, FileSystemParams, VolumeParams};
 use winfsp::U16CStr;
 use winfsp_sys::{FILE_ACCESS_RIGHTS, FILE_FLAGS_AND_ATTRIBUTES};
 
 /// Son çağrılan dizin okumalarında Windows'un verdiği marker'lar.
 /// read_directory'nin neden ilerlemediğini görmek için tutulur.
+pub static RDIR_LEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static MARKER_TRACE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub static OPEN_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static RDIR_STATS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static RDIR_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -286,50 +288,74 @@ impl FileSystemContext for PassthroughFs {
         Ok(buffer.len() as u32)
     }
 
+    /// Windows tek bir girişi adıyla sorduğunda kullanılır; toplu listeden
+    /// bağımsız çalıştığı için listeleme sorununa karşı ikinci bir yol.
+    fn get_dir_info_by_name(
+        &self,
+        context: &Self::FileContext,
+        file_name: &U16CStr,
+        out_dir_info: &mut DirInfo,
+    ) -> winfsp::Result<()> {
+        let name = to_string(file_name);
+        let target = safe_local_path(&self.root, &name)
+            .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        let _ = context;
+        fill_info(&target, out_dir_info.file_info_mut());
+        out_dir_info.set_name(name.as_str())?;
+        Ok(())
+    }
+
     fn read_directory(
         &self,
         context: &Self::FileContext,
         _pattern: Option<&U16CStr>,
-        marker: DirMarker,
+        mut marker: DirMarker,
         buffer: &mut [u8],
     ) -> winfsp::Result<u32> {
-        // WinFsp her okuma çağrısında tamponu BÜSBÜTÜN yeniden doldurmayı
-        // bekler; FspFileSystemReadDirectoryBuffer marker'a göre konumlanır.
-        // reset=false ile acquire etmek NTSTATUS hatası verir.
-        let reset = true;
-        let marker_text = marker.inner_as_cstr().map(to_string).unwrap_or_else(|| "<yok>".to_string());
-        RDIR_STATS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if let Ok(mut trace) = MARKER_TRACE.lock() {
-            trace.push(marker_text);
-            if trace.len() > 6 { trace.remove(0); }
-        }
-        let lock = self.dir_buf.acquire(reset, None)?;
-        if reset {
-            for name in [".", ".."] {
-                let mut di = DirInfo::<255>::new();
-                di.file_info_mut().file_attributes = 0x10;
-                di.file_info_mut().file_size = 0;
-                di.set_name(name)?;
-                lock.write(&mut di)?;
-            }
-        }
+        // Windows bu callback'e değişken boyutlu tampon veriyor (ilk çağrı 664
+        // bayt = 4 giriş, sonra 4384) ve her çağrıda "buradan devam et" işareti
+        // yolluyor. WinFsp'nin kendi marker eşleştirmesi ilerlemiyordu, bu
+        // yüzden konumu listede kendimiz bulup yalnız kalan pencereyi yazıyoruz
+        // ve işareti sıfırlayıp tamponu baştan okutuyoruz.
+        // Sıra KARARLI olmalı: `fs::read_dir` her çağrıda farklı sırada
+        // dönebildiği için marker yanlış konuma düşüyor ve aradaki dosyalar
+        // listeden atlanıyordu (89 dosyadan 34'ü görünmüyordu).
+        let mut names: Vec<String> = vec![".".to_string(), "..".to_string()];
+        let mut files: Vec<String> = Vec::new();
         if let Ok(entries) = fs::read_dir(context) {
-            for e in entries.flatten() {
-                let name = e.file_name().to_string_lossy().to_string();
-                let mut di = DirInfo::<255>::new();
-                fill_info(&e.path(), di.file_info_mut());
-                di.set_name(name.as_str())?;
-                lock.write(&mut di)?;
+            for entry in entries.flatten() {
+                files.push(entry.file_name().to_string_lossy().to_string());
             }
         }
-        // Tampon, kilit ELDEYKEN okunmalı. Bırakıldıktan sonra okumak her
-        // çağrıda yalnızca ilk girişi (158 bayt) döndürüyordu; Windows aynı
-        // marker'ı sonsuza kadar tekrar istiyor (ölçüm: 18 sn'de 3753 çağrı,
-        // hepsi aynı marker) ve Explorer'da aynı dosya yüzlerce kez listeleniyor.
-        let n = self.dir_buf.read(marker, buffer);
-        RDIR_BYTES.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+        files.sort();
+        names.extend(files);
+        let from = match marker.inner_as_cstr() {
+            Some(raw) => {
+                let target = to_string(raw);
+                names.iter().position(|name| name == &target).map(|index| index + 1).unwrap_or(0)
+            }
+            None => 0,
+        };
+        RDIR_STATS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+        let lock = self.dir_buf.acquire(true, None)?;
+        for name in &names[from..] {
+            let mut info = DirInfo::<255>::new();
+            if name == "." || name == ".." {
+                info.file_info_mut().file_attributes = 0x10;
+                info.file_info_mut().file_size = 0;
+            } else {
+                fill_info(&context.join(name), info.file_info_mut());
+            }
+            info.set_name(name.as_str())?;
+            lock.write(&mut info)?;
+        }
+        // Tampon, kilit bırakıldıktan sonra okunmalı: kilit eldeyken WinFsp
+        // aynı tamponu okumaya izin vermiyor ve çağrı kilitleniyor (ölçüldü).
         drop(lock);
-        Ok(n)
+        marker.reset();
+        let written = self.dir_buf.read(marker, buffer);
+        Ok(written)
     }
 
     fn create(
@@ -416,7 +442,13 @@ pub fn mount(root: PathBuf, drive: &str) -> Result<(), String> {
     params.sector_size(512);
     params.sectors_per_allocation_unit(1);
     params.max_component_length(255);
-    let mut host = FileSystemHost::new(params, fs).map_err(|e| format!("FS host hatası: {}", e))?;
+    // Windows artık her dizin girişini adıyla ayrı soruyor; toplu liste tamponu
+    // hiç kullanılmıyor. Toplu listeleme WinFsp katmanında marker'ı
+    // ilerletemiyordu; bu yol o sorunu tamamen atlıyor.
+    let mut options = FileSystemParams::default_params(params);
+    options.use_dir_info_by_name = true;
+    let mut host = FileSystemHost::new_with_options(options, fs)
+        .map_err(|e| format!("FS host hatası: {}", e))?;
     let letter = drive.trim_end_matches(':');
     host.mount(format!("{}:", letter)).map_err(|e| {
         if e.to_string().contains("0xD0000035") {

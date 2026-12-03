@@ -4,6 +4,7 @@
 //! session and the mounted drive survive closing the window. Every command
 //! below is a thin call into that process.
 
+mod native;
 mod engine;
 pub mod gateway;
 pub mod ipc;
@@ -265,4 +266,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Geliştirme sondası: ham motoru V: harfine bağlar, 12 saniye açık tutar.
+/// Yalnızca motorun gerçekten çalıştığını ölçmek için; üretimde kullanılmaz.
+pub fn native_probe(letter: &str, seconds: u64) -> Result<String, String> {
+    use std::sync::{Arc, Mutex};
+    let root = std::path::PathBuf::from("C:/Users/Burak/TeleDriveVirtual");
+    let remote = Arc::new(Mutex::new(Vec::new()));
+    let gateway = Arc::new(Mutex::new(None));
+    let host = native::NativeHost::mount(root, letter, remote, gateway)?;
+    let label = host.mount_label();
+    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    drop(host);
+    Ok(format!("{} bağlandı ve kaldırıldı", label))
 }

@@ -26,3 +26,4 @@ desktop.ini
 docs/*_2026-*.txt
 tests/soak-report.txt
 tests/engine-stderr.txt
+tests/native-probe.txt

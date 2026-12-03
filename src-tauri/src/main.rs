@@ -16,5 +16,21 @@ fn main() {
         std::process::exit(teledrive_lib::gateway::cli(&args[2..]));
     }
 
+    // `teledrive native-probe` — ham motoru bağlar, süre kadar açık tutar.
+    if args.len() > 1 && args[1] == "native-probe" {
+        let letter = args.get(2).cloned().unwrap_or_else(|| "V".to_string());
+        let seconds = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);
+        match teledrive_lib::native_probe(&letter, seconds) {
+            Ok(note) => {
+                let _ = std::fs::write("D:/Projects/TeleDrive/tests/native-probe.txt", &note);
+                std::process::exit(0);
+            }
+            Err(error) => {
+                let _ = std::fs::write("D:/Projects/TeleDrive/tests/native-probe.txt", format!("HATA: {}", error));
+                std::process::exit(1);
+            }
+        }
+    }
+
     teledrive_lib::run();
 }

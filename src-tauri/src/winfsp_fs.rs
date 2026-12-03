@@ -91,6 +91,32 @@ impl PassthroughFs {
                 names.insert(entry.file_name().to_string_lossy().to_string());
             }
         }
+        // Telegram'daki dosya ve klasörler de görünür; açılınca indirilir.
+        let prefix = context
+            .strip_prefix(&self.root)
+            .ok()
+            .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        if let Ok(remote) = self.remote.lock() {
+            for file in remote.iter() {
+                let rest = if prefix.is_empty() {
+                    file.path.as_str()
+                } else {
+                    match file.path.strip_prefix(&format!("{}/", prefix)) {
+                        Some(rest) => rest,
+                        None => continue,
+                    }
+                };
+                if rest.is_empty() || rest.contains('/') && rest.split('/').next().unwrap_or("").is_empty() {
+                    continue;
+                }
+                if let Some(head) = rest.split('/').next() {
+                    if !head.is_empty() {
+                        names.insert(head.to_string());
+                    }
+                }
+            }
+        }
         names.into_iter().collect()
     }
 

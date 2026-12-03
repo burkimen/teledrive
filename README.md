@@ -37,6 +37,27 @@ English documentation: [README_EN.md](README_EN.md)
 
 Yerel klasör: `%USERPROFILE%\TeleDriveVirtual`. Buraya attığınız dosyalar otomatik yüklenir.
 
+## Gateway motoru
+
+Arayüz yalnızca bir kabuktur. Telegram oturumu ve sanal sürücü arka planda
+çalışan **gateway** sürecinde yaşar. Pencereyi kapatmak motoru durdurmaz:
+sürücü bağlı kalır, senkronizasyon sürer. Pencereyi tepsi simgesinden geri
+açabilirsiniz.
+
+Motoru terminalden kontrol edin:
+
+```bash
+Teledrive.exe gateway status                 # çalışıyor mu
+Teledrive.exe gateway stop --allowed-yes     # sürücüyü kaldır, oturumu kapat, durdur
+```
+
+`--allowed-yes` olmadan kapatma reddedilir: takılı bir sürücüyü sessizce
+bırakmak veri kaybı riski taşır. Kapatma sırası her zaman aynıdır: önce sürücü
+kaldırılır, sonra oturum kapatılır.
+
+Motor kapalıyken arayüz bunu üstte kırmızı bir şeritle bildirir ve tek
+düğmeyle yeniden başlatır.
+
 ## Geliştirme
 
 ```bash

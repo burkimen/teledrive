@@ -149,3 +149,25 @@
   padding: var(--sp-7) var(--sp-4); text-align: center;
   color: var(--text-faint); font-size: var(--fs-sm);
 }
+
+
+/* ------------------------------------------------------------ gateway -- */
+
+.gateway-banner {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: var(--sp-3); align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
+  background: color-mix(in srgb, var(--red) 9%, transparent);
+}
+.gateway-ico {
+  width: 34px; height: 34px; border-radius: var(--r-sm);
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+  color: var(--red);
+}
+.gateway-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.gateway-body strong { font-size: var(--fs-base); color: var(--text); }
+.gateway-body span { font-size: var(--fs-sm); color: var(--text-dim); }
+.gateway-error { color: var(--red); word-break: break-word; }

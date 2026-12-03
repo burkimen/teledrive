@@ -1,0 +1,179 @@
+//! Data routes: status, files, transfers, settings and cache.
+
+use axum::extract::State;
+use axum::Json;
+use serde_json::{json, Value};
+
+use super::SharedState;
+use crate::engine::FileInfo;
+
+fn ok(value: Value) -> Json<Value> { Json(json!({ "ok": true, "value": value })) }
+fn done() -> Json<Value> { Json(json!({ "ok": true })) }
+fn fail(error: String) -> Json<Value> { Json(json!({ "ok": false, "error": error })) }
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default().as_secs()
+}
+
+/// Common shape of the status answer, produced in one place so the error path
+/// never misses a field.
+pub fn status_payload(engine: &crate::engine::Engine, auth_check: &str) -> Value {
+    json!({
+        "auth_check": auth_check,
+        "authorized": auth_check == "authorized",
+        "password_hint": engine.password_hint.clone(),
+        "status": engine.status.clone(),
+        "qr_active": engine.qr_token.is_some(),
+        "logs": engine.logs,
+        "local_dir": engine.local_dir.to_string_lossy(),
+        "last_sync": engine.last_sync,
+        "last_sync_error": engine.last_sync_error,
+        "transfer": engine.progress.as_json(),
+        "remote_index_count": engine.remote_index.len(),
+        "expires_in": match engine.qr_expires_at {
+            Some(expires) => expires.saturating_sub(now_unix()),
+            None => 0,
+        },
+    })
+}
+
+pub async fn status(State(state): State<SharedState>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+
+    if let Err(error) = engine.connect().await {
+        let mut payload = status_payload(&engine, "error");
+        payload["status"] = json!("error");
+        payload["error"] = json!(error);
+        return Json(payload);
+    }
+
+    let check = match engine.client.as_ref() {
+        Some(client) => client.is_authorized().await.ok(),
+        None => None,
+    };
+    let auth_check = match check {
+        Some(true) => "authorized",
+        Some(false) => "unauthorized",
+        None => "error",
+    };
+    match check {
+        Some(true) => {
+            if engine.status != "authorized" {
+                engine.status = "authorized".into();
+                engine.log("Kalıcı oturum doğrulandı");
+            }
+        }
+        Some(false) => {
+            if engine.status == "authorized" {
+                engine.status = "needs_login".into();
+                engine.qr_token = None;
+                engine.qr_expires_at = None;
+                engine.log("Oturum uzaktan sonlandırıldı, yeniden bağlanma gerekli");
+            }
+        }
+        None => { /* keep current state on a network error */ }
+    }
+    let mut payload = status_payload(&engine, auth_check);
+    payload["status"] = json!(engine.status);
+    Json(payload)
+}
+
+pub async fn list_files(State(state): State<SharedState>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    match engine.list_files().await {
+        Ok(files) => ok(serde_json::to_value::<Vec<FileInfo>>(files).unwrap_or(json!([]))),
+        Err(error) => fail(error),
+    }
+}
+
+pub async fn download(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+    let id = body.get("id").and_then(|value| value.as_i64()).unwrap_or(0) as i32;
+    let name = body.get("name").and_then(|value| value.as_str()).unwrap_or("").to_string();
+    let mut engine = state.engine.lock().await;
+    match engine.download(id, name).await { Ok(path) => ok(Value::String(path)), Err(error) => fail(error) }
+}
+
+pub async fn upload(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+    let path = body.get("path").and_then(|value| value.as_str()).unwrap_or("").to_string();
+    let mut engine = state.engine.lock().await;
+    match engine.upload(path).await { Ok(value) => ok(Value::String(value)), Err(error) => fail(error) }
+}
+
+pub async fn delete_file(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+    let id = body.get("id").and_then(|value| value.as_i64()).unwrap_or(0) as i32;
+    let name = body.get("name").and_then(|value| value.as_str()).unwrap_or("").to_string();
+    let mut engine = state.engine.lock().await;
+    match engine.delete_file(id, name).await { Ok(()) => done(), Err(error) => fail(error) }
+}
+
+pub async fn sync_all(State(state): State<SharedState>, Json(_body): Json<Value>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    match engine.sync().await {
+        Ok((uploaded, downloaded)) => Json(json!({
+            "ok": true,
+            "uploaded": uploaded,
+            "downloaded": downloaded,
+            "error": engine.last_sync_error,
+        })),
+        Err(error) => {
+            engine.last_sync_error = Some(error.clone());
+            engine.log(format!("Senkronizasyon hatası: {}", error));
+            fail(error)
+        }
+    }
+}
+
+pub async fn get_settings(State(state): State<SharedState>) -> Json<Value> {
+    let engine = state.engine.lock().await;
+    let (used, count) = engine.cache_usage();
+    Json(json!({
+        "cache_limit_gb": engine.cache_limit_gb,
+        "sync_interval_min": engine.sync_interval_min,
+        "local_dir": engine.local_dir.to_string_lossy(),
+        "cache_used_bytes": used,
+        "cache_file_count": count,
+        "autostart": crate::system::autostart_enabled(),
+    }))
+}
+
+pub async fn set_settings(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    if let Some(value) = body.get("cache_limit_gb").and_then(|item| item.as_u64()) {
+        engine.cache_limit_gb = crate::engine::clamp_cache_limit_gb(value);
+    }
+    if let Some(value) = body.get("sync_interval_min").and_then(|item| item.as_u64()) {
+        engine.sync_interval_min = crate::engine::clamp_sync_interval_min(value);
+    }
+    let (gb, minutes) = (engine.cache_limit_gb, engine.sync_interval_min);
+    engine.log(format!("Ayarlar güncellendi: önbellek {} GB, senkronizasyon {} dk", gb, minutes));
+    match engine.save_settings() {
+        Ok(()) => { let _ = engine.cleanup_cache(); done() }
+        Err(error) => fail(error),
+    }
+}
+
+pub async fn backup_settings(State(state): State<SharedState>, Json(_body): Json<Value>) -> Json<Value> {
+    let engine = state.engine.lock().await;
+    match engine.backup_settings() {
+        Ok(path) => ok(Value::String(path.to_string_lossy().to_string())),
+        Err(error) => fail(error),
+    }
+}
+
+pub async fn restore_settings(State(state): State<SharedState>, Json(_body): Json<Value>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    match engine.restore_settings() {
+        Ok((cache, minutes)) => {
+            engine.log(format!("Ayarlar yedekten geri yüklendi: {} GB, {} dk", cache, minutes));
+            Json(json!({ "ok": true, "cache_limit_gb": cache, "sync_interval_min": minutes }))
+        }
+        Err(error) => fail(error),
+    }
+}
+
+pub async fn cleanup_cache(State(state): State<SharedState>, Json(_body): Json<Value>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    let (removed, freed) = engine.cleanup_cache();
+    Json(json!({ "ok": true, "removed": removed, "freed_bytes": freed }))
+}

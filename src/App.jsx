@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
 import Toast from "./components/Toast";
+import GatewayBanner from "./components/GatewayBanner";
 import Modal from "./components/Modal";
 import OverviewView from "./views/OverviewView";
 import FilesView from "./views/FilesView";
@@ -10,6 +11,7 @@ import SettingsView from "./views/SettingsView";
 import { useEngine } from "./state/useEngine";
 import { useQrAuth } from "./state/useQrAuth";
 import { useSmartSync } from "./state/useSmartSync";
+import { useGateway } from "./state/useGateway";
 import { useI18n } from "./i18n";
 
 const EMPTY_ARRAY = [];
@@ -17,6 +19,7 @@ const EMPTY_ARRAY = [];
 export default function App() {
   const { t } = useI18n();
   const engine = useEngine();
+  const { gateway, gatewayBusy, gatewayError, startGateway } = useGateway();
   const [tab, setTab] = useState("overview");
   const [letter, setLetter] = useState("T");
   const [busy, setBusy] = useState("");
@@ -190,6 +193,8 @@ export default function App() {
           action={null}
         />
 
+        <GatewayBanner gateway={gateway} busy={gatewayBusy} error={gatewayError} onStart={startGateway}/>
+
         <Toast message={engine.message}/>
 
         {tab === "overview" && (
@@ -213,6 +218,8 @@ export default function App() {
             onOpenFolder={openFolder} onSave={saveSettings} onClearCache={clearCache}
             onBackup={backupSettings} onRestore={restoreSettings}
             onSetAutostart={toggleAutostart}
+            gateway={gateway} gatewayBusy={gatewayBusy} gatewayError={gatewayError}
+            onStartGateway={startGateway}
           />
         )}
 

@@ -42,7 +42,7 @@ pub struct Engine {
     pub logs: Vec<String>,
 }
 
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct FileInfo { pub id: i32, pub name: String, pub size: i64 }
 
 impl Engine {

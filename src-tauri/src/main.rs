@@ -9,5 +9,12 @@ fn main() {
         let _ = std::fs::write(dir.join("crash.log"),
             format!("TeleDrive çökme kaydı\n{:?}\n{}", info.payload().downcast_ref::<&str>(), info.location().map(|l| l.to_string()).unwrap_or_default()));
     }));
+
+    // `teledrive gateway run|status|stop --allowed-yes` runs without a window.
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() > 1 && args[1] == "gateway" {
+        std::process::exit(teledrive_lib::gateway::cli(&args[2..]));
+    }
+
     teledrive_lib::run();
 }

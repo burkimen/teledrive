@@ -2,12 +2,13 @@ import React from "react";
 import Icon from "../../components/Icon";
 import { useI18n } from "../../i18n";
 import { useTheme } from "../../theme";
+import GatewayPanel from "./GatewayPanel";
 
 /**
  * General settings. Language and appearance live here first: they are the
  * two things a user changes before anything else.
  */
-export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, onRestore }) {
+export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, onRestore, gateway, gatewayBusy, gatewayError, onStartGateway }) {
   const { t, locale, setLocale, codes, label } = useI18n();
   const { theme, setTheme, names } = useTheme();
   const { settings, setSettings, autostart, localDir } = engine;
@@ -16,6 +17,8 @@ export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, o
 
   return (
     <div className="stack">
+      <GatewayPanel gateway={gateway} busy={gatewayBusy} error={gatewayError} onStart={onStartGateway}/>
+
       <section className="panel">
         <div className="card-head">
           <div>

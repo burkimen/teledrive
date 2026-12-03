@@ -37,6 +37,25 @@ Distribution goes through GitHub Releases:
 
 Local folder: `%USERPROFILE%\TeleDriveVirtual`. Files copied there upload automatically.
 
+## Gateway engine
+
+The window is only a shell. The Telegram session and the virtual drive live in
+a background **gateway** process. Closing the window does not stop the engine:
+the drive stays mounted and sync keeps running. Reopen from the tray icon.
+
+Control the engine from a terminal:
+
+```bash
+Teledrive.exe gateway status                 # is it running
+Teledrive.exe gateway stop --allowed-yes     # unmount, sign out, stop
+```
+
+Without `--allowed-yes` the shutdown is refused: leaving a mounted drive behind
+risks data loss. The order is always the same: unmount first, then sign out.
+
+While the engine is down the interface says so in a red banner and restarts it
+with one button.
+
 ## Development
 
 ```bash

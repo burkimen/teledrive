@@ -1,0 +1,80 @@
+# TeleDrive
+
+**Turns your Telegram account into a real drive on your computer.**
+
+TeleDrive mounts Telegram cloud storage as a drive letter in Windows Explorer.
+Every file you drop on the drive is uploaded to your Telegram account and read
+back from it. No extra storage to buy.
+
+Türkçe belge: [README.md](README.md)
+
+---
+
+## What it does
+
+- **A real drive:** WinFsp makes `T:` behave like any other disk in Explorer.
+- **Real Telegram:** connects directly over MTProto; there is no relay server.
+- **Two sign-in paths:** QR code or phone + code. Two-step verification supported.
+- **Smart sync:** the local folder is polled and a single run starts when something changes.
+- **Chunked uploads:** files above 2 GB are split automatically and reassembled on download.
+- **Turkish and English UI:** add a JSON file to add another language.
+
+## Install
+
+Distribution goes through GitHub Releases:
+
+1. Download `TeleDrive.exe` from the Releases page.
+2. Double-click it. No installer wizard, no dependencies.
+3. The virtual drive needs WinFsp; the drive page starts the installation when missing.
+
+## Usage
+
+1. Open the app.
+2. In the **QR Code** tab, scan with your phone: Telegram → Settings → Devices → Link Desktop Device.
+3. After approving, press **I scanned it, connect**.
+4. If two-step verification is enabled, enter your password.
+5. In **Settings → Drive**, pick a letter and press **Mount drive**.
+
+Local folder: `%USERPROFILE%\TeleDriveVirtual`. Files copied there upload automatically.
+
+## Development
+
+```bash
+npm install
+npm run build          # interface
+cd src-tauri
+cargo test             # engine tests
+cargo build --release  # application
+```
+
+### Project layout
+
+```
+src/
+├── components/     UI parts (icon, modal, tabs)
+├── views/          Pages and settings panels
+├── state/          Engine and authentication state
+├── i18n/           Central translation system + locales/
+├── theme/          Central theme system + palettes
+├── styles/         Structural CSS (colours come from the theme)
+└── format/         Formatting helpers
+
+src-tauri/src/
+├── engine/         Telegram engine (auth, sync, cache, manifest)
+├── virtual_tree.rs Virtual folder tree
+└── winfsp_fs.rs    WinFsp file system
+```
+
+### Adding a language
+
+Drop `{code}.json` into `src/i18n/locales/`. The first key must be `_label`
+(the name shown in the language menu). Nothing else changes.
+
+### Adding a theme
+
+Add a palette object to `src/theme/palettes.js`. Components never write a
+colour directly; everything reads from CSS variables.
+
+## License
+
+MIT — [LICENSE](LICENSE)

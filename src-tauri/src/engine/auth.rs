@@ -1,0 +1,276 @@
+use super::{auth_err, Engine, ExportLoginToken, ImportLoginToken};
+use super::support::*;
+use super::paths::*;
+use super::transfer::{media_info, raw_media_info};
+use crate::virtual_tree as vt;
+use std::path::{Path, PathBuf};
+
+use grammers_tl_types as tl;
+use std::time::Duration;
+
+impl Engine {
+    pub async fn qr_start(&mut self) -> Result<String, String> {
+        self.connect().await?;
+        let client = self.client.as_ref().unwrap();
+        if client.is_authorized().await.map_err(auth_err)? {
+            self.status = "authorized".into();
+            return Ok("already".into());
+        }
+        let resp = client.invoke(&ExportLoginToken {
+            api_id: 2040,
+            api_hash: "b18441a1ff607e10a989891a5462e627".into(),
+            except_ids: vec![],
+        }).await.map_err(|e| format!("QR token alınamadı: {}", e))?;
+        let (token, expires) = match resp {
+            tl::enums::auth::LoginToken::Token(t) => (t.token, t.expires as u64),
+            tl::enums::auth::LoginToken::MigrateTo(m) => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+                (m.token, now + 30)
+            }
+            tl::enums::auth::LoginToken::Success(_) => {
+                self.status = "authorized".into();
+                return Ok("already".into());
+            }
+        };
+        // auth.loginToken.expires bir Unix timestamp'tir (kalan sure degil).
+        self.qr_expires_at = Some(expires);
+        {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+            self.log(format!("QR token alındı: expires={}, şimdi={}, kalan={} sn", expires, now, expires.saturating_sub(now)));
+        }
+        let url = format!("tg://login?token={}", base64_url(&token));
+        let png = make_qr_png(&url)?;
+        // Telegram aynı token'ı tekrar döndürebilir; o zaman nesli artırma (spam önleme).
+        let same = self.qr_token.as_ref().map(|t| t == &token).unwrap_or(false);
+        if !same {
+            self.qr_token_history.push((self.qr_generation, token.clone()));
+            if self.qr_token_history.len() > 4 { self.qr_token_history.remove(0); }
+        }
+        self.qr_token = Some(token);
+        if !same { self.qr_generation += 1; }
+        self.status = "waiting_scan".into();
+        let gen = self.qr_generation;
+        let now2 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+        if !same {
+            self.log(format!("QR kodu #{} üretildi, kalan {} sn", gen, expires.saturating_sub(now2)));
+        }
+        Ok(serde_json::json!({
+            "image": format!("data:image/png;base64,{}", base64_std(&png)),
+            "generation": gen,
+            "expires_in": expires.saturating_sub(now2),
+        }).to_string())
+    }
+
+    // Yalnızca yetki durumunu sorar. importLoginToken ASLA otomatik çağrılmaz —
+    // aksi halde Telegram her çağrıyı hatalı giriş olarak kaydeder.
+    pub async fn qr_check(&mut self) -> Result<String, String> {
+        self.connect().await?;
+        let client = self.client.as_ref().unwrap();
+        match client.is_authorized().await {
+            Ok(true) => {
+                self.status = "authorized".into();
+                self.qr_token = None;
+                self.qr_expires_at = None;
+                Ok("authorized".into())
+            }
+            Ok(false) => Ok(self.status.clone()),
+            Err(e) => Err(auth_err(e)),
+        }
+    }
+
+    // Kullanıcı telefonundan QR'ı okuttuktan SONRA, yalnızca butonla bir kez çağrılır.
+    pub async fn qr_confirm(&mut self, _generation: u64) -> Result<String, String> {
+        self.connect().await?;
+        let client = self.client.as_ref().unwrap().clone();
+        if client.is_authorized().await.map_err(auth_err)? {
+            self.status = "authorized".into();
+            return Ok("authorized".into());
+        }
+
+        // Kullanıcı ekranda gördüğü QR'ı okutmuş olabilir; o QR birkaç nesil
+        // eskisine ait olabilir. Onaylanan token hangisiyse bulmak için en
+        // yeniden en eskiye doğru deniyoruz.
+        let mut candidates: Vec<Vec<u8>> = Vec::new();
+        if let Some(t) = self.qr_token.clone() { candidates.push(t); }
+        for (_, t) in self.qr_token_history.iter().rev() {
+            if !candidates.contains(t) { candidates.push(t.clone()); }
+        }
+        if candidates.is_empty() { return Ok("waiting_scan".into()); }
+
+        for (idx, token) in candidates.iter().enumerate() {
+            match client.invoke(&ImportLoginToken { token: token.clone() }).await {
+                Ok(tl::enums::auth::LoginToken::Success(_)) => {
+                    if client.is_authorized().await.map_err(auth_err)? {
+                        self.qr_token = None;
+                        self.qr_token_history.clear();
+                        self.qr_expires_at = None;
+                        self.pending_auth = None;
+                        self.status = "authorized".into();
+                        self.log("QR onaylandı, gerçek oturum açıldı");
+                        return Ok("authorized".into());
+                    }
+                    self.status = "needs_login".into();
+                    self.log("QR onaylandı fakat hesapta 2FA var; telefon+kod akışı gerekli");
+                    return Ok("2fa_phone_required".into());
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    let m = e.to_string();
+                    if m.contains("SESSION_PASSWORD_NEEDED") {
+                        // QR ONAYLANDI; yalnızca iki adımlı doğrulama parolası eksik.
+                        self.qr_2fa_pending = true;
+                        if let Ok(pwd) = client.invoke(&tl::functions::account::GetPassword {}).await {
+                            if let tl::enums::account::Password::Password(info) = pwd {
+                                self.password_hint = info.hint.clone();
+                            }
+                        }
+                        self.qr_token = None;
+                        self.qr_token_history.clear();
+                        self.status = "password_needed".into();
+                        self.log("QR onaylandı; hesapta 2FA var, parola bekleniyor");
+                        return Ok("password_needed".into());
+                    }
+                    if !m.contains("AUTH_TOKEN_EXPIRED") && !m.contains("TOKEN_INVALID") {
+                        self.log(format!("QR onay HATASI (aday {}): {}", idx, e));
+                    }
+                }
+            }
+        }
+        self.status = "waiting_scan".into();
+        self.log("QR henüz onaylanmadı — Telegram'da onayladıktan sonra tekrar deneyin");
+        Ok("waiting_scan".into())
+    }
+
+    pub async fn phone_start(&mut self, phone: String) -> Result<(), String> {
+        self.connect().await?;
+        let client = self.client.as_ref().unwrap();
+        if client.is_authorized().await.map_err(auth_err)? {
+            self.status = "authorized".into();
+            return Ok(());
+        }
+        let token = client.request_login_code(&phone, "b18441a1ff607e10a989891a5462e627")
+            .await.map_err(|e| format!("Kod gonderilemedi: {}", e))?;
+        self.phone_token = Some(token);
+        self.status = "waiting_code".into();
+        self.log("Telefon numarasina Telegram kodu gonderildi");
+        Ok(())
+    }
+
+    pub async fn phone_confirm(&mut self, code: String) -> Result<String, String> {
+        self.connect().await?;
+        let token = self.phone_token.as_ref().ok_or("Once kod gonderin")?;
+        let client = self.client.as_ref().unwrap();
+        match client.sign_in(token, &code).await {
+            Ok(_) => {
+                self.phone_token = None;
+                self.status = "authorized".into();
+                self.log("Telefon kodu ile gercek oturum acildi");
+                Ok("authorized".into())
+            }
+            Err(e @ grammers_client::SignInError::PasswordRequired(_)) => {
+                self.pending_auth = Some(e);
+                self.status = "password_needed".into();
+                // Gizli soru/ipucu: kullanıcı 2FA'nın parola olduğunu hatırlasın.
+                if let Ok(pwd) = client.invoke(&tl::functions::account::GetPassword {}).await {
+                    if let tl::enums::account::Password::Password(info) = pwd {
+                        self.password_hint = info.hint.clone();
+                    }
+                }
+                self.log("2FA parolası bekleniyor (gizli soru varsa arayüzde gösterilir)");
+                Ok("password_needed".into())
+            }
+            Err(grammers_client::SignInError::InvalidCode) => Err("Kod yanlis veya suresi dolmus".into()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+
+    /// QR akışı sonrası 2FA: Telegram'ın SRP parametreleriyle parola doğrulanır.
+    async fn qr_2fa(&mut self, password: String) -> Result<String, String> {
+        let client = self.client.as_ref().ok_or("İstemci hazır değil")?.clone();
+        let pwd = client.invoke(&tl::functions::account::GetPassword {})
+            .await.map_err(|e| format!("2FA bilgisi alınamadı: {}", e))?;
+        let info = match pwd { tl::enums::account::Password::Password(p) => p };
+        self.password_hint = info.hint.clone();
+        let algo = info.current_algo.clone().ok_or("2FA algoritması yok")?;
+        let (salt1, salt2, p_bytes, g) = match algo {
+            tl::enums::PasswordKdfAlgo::Sha256Sha256Pbkdf2Hmacsha512iter100000Sha256ModPow(a) =>
+                (a.salt1, a.salt2, a.p, a.g),
+            _ => return Err("Desteklenmeyen 2FA algoritması".into()),
+        };
+        let g_b = info.srp_b.clone().ok_or("SRP parametresi (srp_b) yok")?;
+        let a = info.secure_random.clone();
+        let srp_id = info.srp_id.ok_or("SRP kimliği yok")?;
+        let (m1, g_a) = grammers_crypto::two_factor_auth::calculate_2fa(
+            &salt1, &salt2, &p_bytes, &g, g_b, a, password.as_bytes());
+        let req = tl::functions::auth::CheckPassword {
+            password: tl::enums::InputCheckPasswordSrp::Srp(tl::types::InputCheckPasswordSrp {
+                srp_id, a: g_a.to_vec(), m1: m1.to_vec(),
+            }),
+        };
+        match client.invoke(&req).await {
+            Ok(_) => {
+                self.qr_2fa_pending = false;
+                self.status = "authorized".into();
+                self.log("QR + 2FA: oturum açıldı");
+                Ok("authorized".into())
+            }
+            Err(e) => {
+                let m = e.to_string();
+                self.log(format!("QR + 2FA parola reddedildi: {}", e));
+                Err(format!("Parola doğrulanamadı ({}). Telegram'da kullandığınız iki adımlı doğrulama şifresini girin.", m))
+            }
+        }
+    }
+
+    pub async fn password_confirm(&mut self, password: String) -> Result<String, String> {
+        if password.trim().is_empty() { return Err("Parola boş olamaz".into()); }
+        self.connect().await?;
+        if self.qr_2fa_pending {
+            return self.qr_2fa(password).await;
+        }
+        let client = self.client.as_ref().unwrap().clone();
+
+        let token = match self.pending_auth.take() {
+            Some(grammers_client::SignInError::PasswordRequired(t)) => t,
+            _ => return Err("2FA oturumu zaman aşımına uğradı. Telefon numaranızı girip kodu yeniden gönderin.".into()),
+        };
+        let len = password.chars().count();
+        self.log(format!("2FA denemesi: {} karakterlik parola", len));
+        match client.check_password(token, password.as_bytes()).await {
+            Ok(_) => {
+                self.status = "authorized".into();
+                self.log("2FA şifresi doğrulandı, oturum açıldı");
+                Ok("authorized".into())
+            }
+            Err(e) => {
+                self.status = "needs_login".into();
+                self.log(format!("2FA reddedildi: {}", e));
+                Err(format!("Telegram parolayı kabul etmedi ({}).\n\nÖnemli: buraya Telegram HESAP ŞİFRENİZİ değil, 'İki Adımlı Doğrulama' şifrenizi girmelisiniz. Kodu yeniden gönderip tekrar deneyin.", e))
+            }
+        }
+    }
+
+}
+
+/// Base64 without padding, as required by the tg:// login URL.
+pub(crate) fn base64_url(data: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(data)
+}
+
+pub(crate) fn base64_std(data: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(data)
+}
+
+/// Renders the tg:// login URL as a PNG data URI.
+pub(crate) fn make_qr_png(url: &str) -> Result<Vec<u8>, String> {
+    use image::Luma;
+    use qrcode::QrCode;
+    let code = QrCode::new(url.as_bytes()).map_err(|error| error.to_string())?;
+    let image = code.render::<Luma<u8>>().min_dimensions(320, 320).build();
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut buffer, image::ImageFormat::Png).map_err(|error| error.to_string())?;
+    Ok(buffer.into_inner())
+}

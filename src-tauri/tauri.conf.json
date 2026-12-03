@@ -1,0 +1,28 @@
+{
+  "productName": "TeleDrive",
+  "version": "3.0.0",
+  "identifier": "com.torhun.teledrive",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "TeleDrive",
+        "width": 1180,
+        "height": 780,
+        "resizable": true,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "icon": [
+      "icons/icon.ico"
+    ]
+  }
+}

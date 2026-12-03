@@ -1,0 +1,93 @@
+import React from "react";
+import Icon from "../components/Icon";
+import StatCard from "../components/StatCard";
+import AuthPanel from "./auth/AuthPanel";
+import PasswordPanel from "./auth/PasswordPanel";
+import { useI18n } from "../i18n";
+import { formatBytes } from "../format/bytes";
+
+const POLL_SECONDS = 8;
+const DEBOUNCE_SECONDS = 6;
+
+export default function OverviewView({ engine, auth, syncBusy, onSync, onGoDrive }) {
+  const { t } = useI18n();
+  const { status, files, settings, drives, authorized, needsPassword, localDir } = engine;
+  const transfer = status.transfer || {};
+  const hasTransfer = transfer.files_total > 0 || transfer.bytes_total > 0;
+  const lastSync = status.last_sync
+    ? new Date(status.last_sync * 1000).toLocaleTimeString()
+    : t("stat.cacheNever");
+
+  return (
+    <>
+      {needsPassword
+        ? <PasswordPanel auth={auth} hint={status.password_hint}/>
+        : <AuthPanel auth={auth} authorized={authorized} onSync={onSync} syncBusy={syncBusy} onGoDrive={onGoDrive}/>}
+
+      {status.last_sync_error && (
+        <div className="note err">
+          <Icon name="alert" size={18}/>
+          <div className="note-body">
+            <strong>{t("sync.lastError")}</strong>
+            <div className="note-text">{status.last_sync_error}</div>
+          </div>
+          <button className="btn ghost" onClick={onSync} disabled={syncBusy || !authorized}>
+            {t("sync.retry")}
+          </button>
+        </div>
+      )}
+
+      {hasTransfer && (
+        <section className="card">
+          <div className="transfer">
+            <div className="transfer-top">
+              <strong>{t("sync.transferTitle")}</strong>
+              <span>{t("sync.transferFiles", {
+                pct: transfer.percent || 0,
+                done: transfer.files_done || 0,
+                total: transfer.files_total || 0,
+              })}</span>
+            </div>
+            <div className="track"><i style={{ width: (transfer.percent || 0) + "%" }}/></div>
+            <div className="hint-text">
+              {t("sync.transferBytes", {
+                active: transfer.active || t("common.none"),
+                done: formatBytes(transfer.bytes_done),
+                total: formatBytes(transfer.bytes_total),
+                pct: transfer.byte_percent || 0,
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className="stat-grid">
+        <StatCard
+          label={t("stat.status")}
+          value={authorized ? t("stat.statusActive") : t("stat.statusIdle")}
+          valueClass={authorized ? "green" : "dim"}
+          note={t("stat.statusNote")}
+        />
+        <StatCard label={t("stat.files")} value={files.length} note={t("stat.filesNote")}/>
+        <StatCard
+          label={t("stat.cache")}
+          value={`${(settings.cache_used_bytes / 1073741824).toFixed(2)} GB`}
+          note={t("stat.cacheNote", { count: settings.cache_file_count, time: lastSync })}
+        />
+        <StatCard
+          label={t("stat.drive")}
+          value={drives.length ? drives.join(", ") : t("stat.driveNone")}
+          valueClass={drives.length ? "green" : "dim"}
+          note={t("stat.driveNote")}
+        />
+        <StatCard label={t("stat.localDir")} value={localDir} valueClass="mono" note={t("stat.localDirNote")} title={localDir}/>
+        <StatCard label={t("stat.engine")} value="Rust · grammers" valueClass="dim" note={t("stat.engineNote")}/>
+      </div>
+
+      <div className="note ok">
+        <Icon name="shield" size={18}/>
+        <span>{t("sync.localWatched", { sec: POLL_SECONDS, debounce: DEBOUNCE_SECONDS })}</span>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,13 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        let dir = std::env::var("APPDATA").map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("C:/Users/Burak/AppData/Roaming"));
+        let dir = dir.join("TeleDrive");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("crash.log"),
+            format!("TeleDrive çökme kaydı\n{:?}\n{}", info.payload().downcast_ref::<&str>(), info.location().map(|l| l.to_string()).unwrap_or_default()));
+    }));
+    teledrive_lib::run();
+}

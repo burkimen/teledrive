@@ -1,0 +1,305 @@
+
+// konsol penceresi açmadan alt süreç çalıştır
+fn new_cmd(name: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new(name);
+    c.creation_flags(0x08000000);
+    c
+}
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+use winfsp::filesystem::{DirBuffer, DirInfo, DirMarker, FileInfo, FileSecurity, FileSystemContext, OpenFileInfo, VolumeInfo, WideNameInfo};
+use winfsp::host::{FileSystemHost, VolumeParams};
+use winfsp::U16CStr;
+use winfsp_sys::{FILE_ACCESS_RIGHTS, FILE_FLAGS_AND_ATTRIBUTES};
+
+pub struct PassthroughFs {
+    pub root: PathBuf,
+    pub dir_buf: DirBuffer,
+}
+
+static HOST: std::sync::Mutex<Option<&'static mut FileSystemHost<PassthroughFs>>> = std::sync::Mutex::new(None);
+
+fn to_string(name: &U16CStr) -> String {
+    String::from_utf16_lossy(name.as_slice())
+}
+// Sanal sürücüden gelen ad kök dizinin dışına çıkamaz. '..', mutlak yol veya
+// sürücü öneki reddedilir; aksi halde T:\ üzerinden C:\Windows yazılabilir.
+fn safe_local_path(root: &Path, name: &str) -> Option<PathBuf> {
+    let trimmed = name.trim_start_matches(['\\', '/']);
+    if trimmed.is_empty() { return Some(root.to_path_buf()); }
+    let rel = Path::new(trimmed);
+    for comp in rel.components() {
+        match comp {
+            std::path::Component::Normal(_) | std::path::Component::CurDir => {}
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => return None,
+        }
+    }
+    let joined = root.join(rel);
+    if joined.starts_with(root) { Some(joined) } else { None }
+}
+
+fn fill_info(path: &Path, fi: &mut FileInfo) {
+    if let Ok(md) = fs::metadata(path) {
+        fi.file_attributes = if md.is_dir() { 0x10 } else { 0x80 };
+        fi.file_size = md.len();
+        fi.allocation_size = (md.len() + 4095) / 4096 * 4096;
+    } else {
+        fi.file_attributes = 0x80;
+    }
+}
+
+impl FileSystemContext for PassthroughFs {
+    type FileContext = PathBuf;
+
+    fn get_security_by_name(
+        &self,
+        file_name: &U16CStr,
+        _sd: Option<&mut [std::ffi::c_void]>,
+        _resolver: impl FnOnce(&U16CStr) -> Option<FileSecurity>,
+    ) -> winfsp::Result<FileSecurity> {
+        let p = safe_local_path(&self.root, &to_string(file_name))
+            .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        if p.exists() {
+            let mut fi = FileInfo::default();
+            fill_info(&p, &mut fi);
+            Ok(FileSecurity { reparse: false, sz_security_descriptor: 0, attributes: fi.file_attributes })
+        } else {
+            Err(windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND.into())
+        }
+    }
+
+    fn open(
+        &self,
+        file_name: &U16CStr,
+        _create_options: u32,
+        _granted_access: FILE_ACCESS_RIGHTS,
+        file_info: &mut OpenFileInfo,
+    ) -> winfsp::Result<Self::FileContext> {
+        let p = safe_local_path(&self.root, &to_string(file_name))
+            .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        if !p.exists() { return Err(windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND.into()); }
+        // KRİTİK: dosya/dizin bilgisi burada doldurulmalı. file_attributes=0
+        // kalırsa Windows yolu ne dosya ne dizin sayar ve QueryDirectory
+        // hiç çağrılmaz — sonuç: erişimde "Parametre hatalı" (87).
+        fill_info(&p, file_info.as_mut());
+        Ok(p)
+    }
+
+    fn close(&self, _context: Self::FileContext) {}
+
+    // Windows T:\ açarken hacim bilgisi ister. Varsayılan implementasyon
+    // STATUS_INVALID_DEVICE_REQUEST döndürdüğü için sürücü "Parametre hatalı"
+    // veriyordu.
+    fn get_volume_info(&self, out_volume_info: &mut VolumeInfo) -> winfsp::Result<()> {
+        // Telegram pratikte sınırsız: 1 PB gösterilir (videoda da böyle).
+        const PB: u64 = 1024 * 1024 * 1024 * 1024 * 1024;
+        out_volume_info.total_size = PB;
+        out_volume_info.free_size = PB.saturating_sub(0);
+        out_volume_info.set_volume_label("TeleDrive");
+        Ok(())
+    }
+
+    fn get_file_info(&self, context: &Self::FileContext, file_info: &mut FileInfo) -> winfsp::Result<()> {
+        fill_info(context, file_info);
+        Ok(())
+    }
+
+    fn read(&self, context: &Self::FileContext, buffer: &mut [u8], offset: u64) -> winfsp::Result<u32> {
+        let mut f = File::open(context).map_err(|_| windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND)?;
+        f.seek(SeekFrom::Start(offset)).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
+        let n = f.read(buffer).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
+        Ok(n as u32)
+    }
+
+    fn write(
+        &self,
+        context: &Self::FileContext,
+        buffer: &[u8],
+        offset: u64,
+        _write_to_eof: bool,
+        _constrained_io: bool,
+        file_info: &mut FileInfo,
+    ) -> winfsp::Result<u32> {
+        let mut f = OpenOptions::new().write(true).open(context)
+            .map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        f.seek(SeekFrom::Start(offset)).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
+        f.write_all(buffer).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
+        fill_info(context, file_info);
+        Ok(buffer.len() as u32)
+    }
+
+    fn read_directory(
+        &self,
+        context: &Self::FileContext,
+        _pattern: Option<&U16CStr>,
+        marker: DirMarker,
+        buffer: &mut [u8],
+    ) -> winfsp::Result<u32> {
+        // WinFsp her okuma çağrısında tamponu BÜSBÜTÜN yeniden doldurmayı
+        // bekler; FspFileSystemReadDirectoryBuffer marker'a göre konumlanır.
+        // reset=false ile acquire etmek NTSTATUS hatası verir.
+        let reset = true;
+        let lock = self.dir_buf.acquire(reset, None)?;
+        if reset {
+            for name in [".", ".."] {
+                let mut di = DirInfo::<255>::new();
+                di.file_info_mut().file_attributes = 0x10;
+                di.file_info_mut().file_size = 0;
+                di.set_name(name)?;
+                lock.write(&mut di)?;
+            }
+        }
+        if let Ok(entries) = fs::read_dir(context) {
+            for e in entries.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                let mut di = DirInfo::<255>::new();
+                fill_info(&e.path(), di.file_info_mut());
+                di.set_name(name.as_str())?;
+                lock.write(&mut di)?;
+            }
+        }
+        // KRİTİK: tampon okunmadan önce kilit BIRAKILMALI. Kilit tutulurken
+        // FspFileSystemReadDirectoryBuffer çağrılırsa Windows "Parametre
+        // hatalı" (STATUS_INVALID_PARAMETER) döndürür.
+        drop(lock);
+        let n = self.dir_buf.read(marker, buffer);
+        Ok(n)
+    }
+
+    fn create(
+        &self,
+        file_name: &U16CStr,
+        create_options: u32,
+        _granted_access: FILE_ACCESS_RIGHTS,
+        _file_attributes: FILE_FLAGS_AND_ATTRIBUTES,
+        _security_descriptor: Option<&[std::ffi::c_void]>,
+        _allocation_size: u64,
+        _extra_buffer: Option<&[u8]>,
+        _extra_is_reparse: bool,
+        file_info: &mut OpenFileInfo,
+    ) -> winfsp::Result<Self::FileContext> {
+        let p = safe_local_path(&self.root, &to_string(file_name))
+            .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        // NtCreateFile: FILE_DIRECTORY_FILE (0x1) = klasör oluşturma isteği.
+        // Paylaşılan dosya sisteminde klasör, dosya olarak yanlış dosya olarak oluşturulmasın.
+        const FILE_DIRECTORY_FILE: u32 = 0x00000001;
+        if p.is_dir() || (create_options & FILE_DIRECTORY_FILE) != 0 {
+            fs::create_dir_all(&p).map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        }
+        else {
+            if let Some(parent) = p.parent() { fs::create_dir_all(parent).ok(); }
+            File::create(&p).map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+        }
+        let _ = file_info;
+        Ok(p)
+    }
+
+    fn cleanup(&self, context: &Self::FileContext, file_name: Option<&U16CStr>, flags: u32) {
+        // WinFsp: FSP_CLEANUP_FLAG_DELETE_ON_CLOSE (0x00000004)
+        if flags & 0x4 != 0 {
+            let _ = if context.is_dir() { fs::remove_dir(context) } else { fs::remove_file(context) };
+        }
+        let _ = file_name;
+    }
+}
+
+fn ensure_dll_path() {
+    // Delay-loaded winfsp-x64.dll, registry'deki InstallDir altında; PATH'e ekle.
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = hklm.open_subkey(r"SOFTWARE\WOW6432Node\WinFsp")
+        .or_else(|_| hklm.open_subkey(r"SOFTWARE\WinFsp"));
+    if let Ok(key) = key {
+        if let Ok(dir) = key.get_value::<String, _>("InstallDir") {
+            let bin = Path::new(&dir).join("bin");
+            let current = std::env::var("PATH").unwrap_or_default();
+            if !current.to_lowercase().contains(&bin.to_string_lossy().to_lowercase()) {
+                std::env::set_var("PATH", format!("{};{}", bin.display(), current));
+            }
+        }
+    }
+}
+
+pub fn mount(root: PathBuf, drive: &str) -> Result<(), String> {
+    ensure_dll_path();
+    winfsp::winfsp_init().map_err(|e| format!("WinFsp başlatılamadı: {}", e))?;
+    let fs = PassthroughFs { root, dir_buf: DirBuffer::new() };
+    // Boş FileSystemName / 0 sektör boyutu bazı Windows sürümlerinde
+    // mount sonrası "Parametre hatalı" (ERROR_INVALID_PARAMETER) üretir.
+    let mut params = VolumeParams::new();
+    params.filesystem_name("TeleDrive");
+    // SectorSize ile SectorsPerAllocationUnit BİRLİKTE ayarlanmalı; biri 0
+    // kalırsa Windows erişimde ERROR_INVALID_PARAMETER (87) döndürür.
+    params.sector_size(512);
+    params.sectors_per_allocation_unit(1);
+    params.max_component_length(255);
+    let mut host = FileSystemHost::new(params, fs).map_err(|e| format!("FS host hatası: {}", e))?;
+    let letter = drive.trim_end_matches(':');
+    host.mount(format!("{}:", letter)).map_err(|e| {
+        if e.to_string().contains("0xD0000035") {
+            format!("{}: sürücüsü zaten bağlı; önce Kaldır ile kapatın.", letter.to_uppercase())
+        } else { format!("Mount hatası: {}", e) }
+    })?;
+    host.start().map_err(|e| format!("Dispatcher hatası: {}", e))?;
+    let drive_root = PathBuf::from(format!("{}:\\", letter.to_uppercase()));
+    // Mount çağrısının başarılı dönmesi tek başına kanıt değil. Sürücüyü
+    // ayrı bir Windows işleminden Test-Path ile sorgula (aynı işlemde
+    // GetFileAttributes "Yanlış işlev" dönebiliyor).
+    let test_cmd = format!("Test-Path '{}'", drive_root.display());
+    let mut visible = false;
+    let mut last_probe = String::from("sorgu yapılamadı");
+    for _ in 0..30 {
+        if let Ok(out) = new_cmd("powershell.exe")
+            .args(["-NoProfile", "-Command", &test_cmd]).output()
+        {
+            last_probe = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if last_probe.eq_ignore_ascii_case("True") { visible = true; break; }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if !visible {
+        host.unmount();
+        return Err(format!("{} sürücüsü mount sonrası doğrulanamadı (Test-Path: {}); bağlantı geri alındı.", drive_root.display(), last_probe));
+    }
+    let leaked: &'static mut FileSystemHost<PassthroughFs> = Box::leak(Box::new(host));
+    // Mutex yerine static mut kullanmak, Tauri'nin birden fazla iş parçacığından
+    // gelen mount/unmount çağrılarında tanımsız davranış üretiyordu.
+    let mut guard = HOST.lock().map_err(|e| format!("Sürücü kilidi bozuldu: {}", e))?;
+    if let Some(old) = guard.take() { old.unmount(); }
+    *guard = Some(leaked);
+    Ok(())
+}
+
+/// Sürücü gerçekten bağlı mı? Çıkış öncesi güvenli kaldırma için gerekir.
+pub fn is_mounted() -> bool {
+    HOST.lock().map(|g| g.is_some()).unwrap_or(false)
+}
+
+pub fn unmount() {
+    if let Ok(mut guard) = HOST.lock() {
+        if let Some(host) = guard.take() { host.unmount(); }
+    }
+}
+
+
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtual_drive_path_cannot_escape_root() {
+        let root = Path::new(r"C:\TeleDriveVirtual");
+        assert_eq!(safe_local_path(root, r"\dosya.txt"), Some(root.join("dosya.txt")));
+        assert_eq!(safe_local_path(root, r"\alt\dosya.txt"), Some(root.join(r"alt\dosya.txt")));
+        assert_eq!(safe_local_path(root, "\\"), Some(root.to_path_buf()));
+        assert_eq!(safe_local_path(root, r"..\..\Windows\system.ini"), None);
+        assert_eq!(safe_local_path(root, r"C:\Windows\system.ini"), None);
+        assert_eq!(safe_local_path(root, r"alt\..\..\kotu.exe"), None);
+    }
+}

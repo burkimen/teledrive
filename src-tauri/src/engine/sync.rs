@@ -310,6 +310,8 @@ impl Engine {
         self.failed = failures;
         crate::engine::support::save_failures(&self.app_dir, &self.failed);
 
+        crate::engine::support::save_remote_index(&self.app_dir, &self.remote_index);
+
         self.last_sync_error = sync_error_summary(&manifest_errors, &download_errors);
         self.last_sync = Some(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs());
         let (removed, _) = self.cleanup_cache();

@@ -76,7 +76,7 @@ impl Engine {
             phone_token: None,
             pending_auth: None,
             progress: vt::TransferProgress::new(),
-            remote_index: Vec::new(),
+            remote_index: crate::engine::support::load_remote_index(&dir),
             log_dir,
             status: "idle".into(),
             logs: vec!["TeleDrive motoru başlatıldı (Rust / grammers)".into()],

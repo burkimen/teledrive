@@ -27,6 +27,11 @@ pub static RDIR_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU
 pub struct PassthroughFs {
     pub root: PathBuf,
     pub dir_buf: DirBuffer,
+    /// Telegram'daki dosyalar. Yerelde kopyası olmasa da sürücüde görünür;
+    /// açıldığında indirilir. "Sınırsız" olan kısım burasıdır.
+    pub remote: std::sync::Arc<std::sync::Mutex<Vec<crate::virtual_tree::TreeFile>>>,
+    /// Talep üzerine indirme için gateway adresi.
+    pub gateway: std::sync::Arc<std::sync::Mutex<Option<(u16, String)>>>,
     /// `set_delete(true)` ile işaretlenen yollar; gerçek silme `cleanup`'ta olur.
     pub pending_delete: std::sync::Mutex<std::collections::HashSet<PathBuf>>,
 }
@@ -75,6 +80,84 @@ fn fill_info(path: &Path, fi: &mut FileInfo) {
     }
 }
 
+impl PassthroughFs {
+    /// Dizin için görünen adlar: yerel dosyalar + Telegram'da olup yerelde
+    /// olmayanlar + alt klasörler. Sıra kararlı olmalı, yoksa Windows'un
+    /// devam işareti yanlış yere düşer.
+    fn visible_names(&self, context: &Path) -> Vec<String> {
+        let mut names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if let Ok(entries) = fs::read_dir(context) {
+            for entry in entries.flatten() {
+                names.insert(entry.file_name().to_string_lossy().to_string());
+            }
+        }
+        names.into_iter().collect()
+    }
+
+    /// Yerelde yoksa Telegram'dan indirir. Sürücü `read` çağrısı senkrondur,
+    /// bu yüzden gateway'e bloklayan bir HTTP isteği gönderilir.
+    fn ensure_local(&self, path: &Path) -> Result<(), windows::Win32::Foundation::NTSTATUS> {
+        if path.exists() { return Ok(()); }
+        let name = path
+            .strip_prefix(&self.root)
+            .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+            .map_err(|_| windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND)?;
+        let id = {
+            let remote = self.remote.lock().map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+            remote.iter().find(|file| file.path == name).map(|file| file.id)
+        };
+        let Some(id) = id else {
+            return Err(windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND);
+        };
+        let endpoint = {
+            let gateway = self.gateway.lock().map_err(|_| windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
+            gateway.clone()
+        };
+        let Some((port, token)) = endpoint else { return Err(windows::Win32::Foundation::STATUS_ACCESS_DENIED) };
+        let body = serde_json::json!({ "id": id, "name": name });
+        let answer = ureq::post(&format!("http://127.0.0.1:{}/download", port))
+            .set("x-teledrive-token", &token)
+            .timeout(std::time::Duration::from_secs(180))
+            .send_json(body);
+        match answer {
+            Ok(ref response) => {
+                if path.exists() { Ok(()) } else { Err(windows::Win32::Foundation::STATUS_IO_DEVICE_ERROR) }
+            }
+            Err(error) => {
+                Err(windows::Win32::Foundation::STATUS_IO_DEVICE_ERROR)
+            }
+        }
+    }
+
+    /// Yerelde yoksa sanal ağaçtan boyut/öznitelik verir.
+    fn fill_info_smart(&self, path: &Path, info: &mut FileInfo) {
+        if path.exists() {
+            fill_info(path, info);
+            return;
+        }
+        let name = path
+            .strip_prefix(&self.root)
+            .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        if let Ok(remote) = self.remote.lock() {
+            if let Some(file) = remote.iter().find(|file| file.path == name) {
+                info.file_attributes = 0x80;
+                info.file_size = file.size;
+                info.allocation_size = (file.size + 4095) / 4096 * 4096;
+                return;
+            }
+            // Altında dosya olan bir yol klasördür.
+            let prefix = format!("{}/", name);
+            if !name.is_empty() && remote.iter().any(|file| file.path.starts_with(&prefix)) {
+                info.file_attributes = 0x10;
+                info.file_size = 0;
+                return;
+            }
+        }
+        info.file_attributes = 0x80;
+    }
+}
+
 impl FileSystemContext for PassthroughFs {
     type FileContext = PathBuf;
 
@@ -108,6 +191,11 @@ impl FileSystemContext for PassthroughFs {
         // yoksa hata dönmek yazmayı tamamen engeller (kullanıcı kaydedemez).
         // Üst dizin yoksa oluşturulmaz: yol gerçekten geçersizse hata doğrudur.
         if !p.exists() {
+            // Dosya Telegram'da duruyor olabilir: açılmadan önce indirilir.
+            // Bu yapılmazsa okuma "bulunamadı" ya da boş dosyayla biter.
+            let _ = self.ensure_local(&p);
+        }
+        if !p.exists() {
             debug_note(&format!("open yok -> oluştur: {:?} opts={:#x}", p, _create_options));
             let creatable = _create_options & 0x0000_0001 == 0; // not FILE_DIRECTORY_FILE
             if creatable && p.parent().map(|parent| parent.exists()).unwrap_or(false) {
@@ -122,7 +210,7 @@ impl FileSystemContext for PassthroughFs {
         // KRİTİK: dosya/dizin bilgisi burada doldurulmalı. file_attributes=0
         // kalırsa Windows yolu ne dosya ne dizin sayar ve QueryDirectory
         // hiç çağrılmaz — sonuç: erişimde "Parametre hatalı" (87).
-        fill_info(&p, file_info.as_mut());
+        self.fill_info_smart(&p, file_info.as_mut());
         Ok(p)
     }
 
@@ -141,11 +229,13 @@ impl FileSystemContext for PassthroughFs {
     }
 
     fn get_file_info(&self, context: &Self::FileContext, file_info: &mut FileInfo) -> winfsp::Result<()> {
-        fill_info(context, file_info);
+        self.fill_info_smart(context, file_info);
         Ok(())
     }
 
     fn read(&self, context: &Self::FileContext, buffer: &mut [u8], offset: u64) -> winfsp::Result<u32> {
+        // Dosya yerelde yoksa Telegram'dan indirilir; sürücü bunu şeffaf yapar.
+        self.ensure_local(context)?;
         let mut f = File::open(context).map_err(|_| windows::Win32::Foundation::STATUS_OBJECT_NAME_NOT_FOUND)?;
         f.seek(SeekFrom::Start(offset)).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
         let n = f.read(buffer).map_err(|_| windows::Win32::Foundation::STATUS_INVALID_DEVICE_REQUEST)?;
@@ -194,15 +284,6 @@ impl FileSystemContext for PassthroughFs {
             if delete { marked.insert(context.clone()); } else { marked.remove(context); }
         }
         Ok(())
-    }
-
-    fn get_security(
-        &self,
-        _context: &Self::FileContext,
-        _security_descriptor: Option<&mut [std::ffi::c_void]>,
-    ) -> winfsp::Result<u64> {
-        // Güvenlik tanımlayıcısı sağlanmıyor; 0 boyut "varsayılan" demektir.
-        Ok(0)
     }
 
     /// Yeniden adlandırma ve taşıma. Hedef varsa ve üzerine yazma istenmediyse
@@ -300,7 +381,7 @@ impl FileSystemContext for PassthroughFs {
         let target = safe_local_path(&self.root, &name)
             .ok_or(windows::Win32::Foundation::STATUS_ACCESS_DENIED)?;
         let _ = context;
-        fill_info(&target, out_dir_info.file_info_mut());
+        self.fill_info_smart(&target, out_dir_info.file_info_mut());
         out_dir_info.set_name(name.as_str())?;
         Ok(())
     }
@@ -321,14 +402,7 @@ impl FileSystemContext for PassthroughFs {
         // dönebildiği için marker yanlış konuma düşüyor ve aradaki dosyalar
         // listeden atlanıyordu (89 dosyadan 34'ü görünmüyordu).
         let mut names: Vec<String> = vec![".".to_string(), "..".to_string()];
-        let mut files: Vec<String> = Vec::new();
-        if let Ok(entries) = fs::read_dir(context) {
-            for entry in entries.flatten() {
-                files.push(entry.file_name().to_string_lossy().to_string());
-            }
-        }
-        files.sort();
-        names.extend(files);
+        names.extend(self.visible_names(context));
         let from = match marker.inner_as_cstr() {
             Some(raw) => {
                 let target = to_string(raw);
@@ -345,7 +419,7 @@ impl FileSystemContext for PassthroughFs {
                 info.file_info_mut().file_attributes = 0x10;
                 info.file_info_mut().file_size = 0;
             } else {
-                fill_info(&context.join(name), info.file_info_mut());
+                self.fill_info_smart(&context.join(name), info.file_info_mut());
             }
             info.set_name(name.as_str())?;
             lock.write(&mut info)?;
@@ -425,13 +499,20 @@ fn ensure_dll_path() {
     }
 }
 
-pub fn mount(root: PathBuf, drive: &str) -> Result<(), String> {
+pub fn mount(
+    root: PathBuf,
+    drive: &str,
+    remote: std::sync::Arc<std::sync::Mutex<Vec<crate::virtual_tree::TreeFile>>>,
+    gateway: std::sync::Arc<std::sync::Mutex<Option<(u16, String)>>>,
+) -> Result<(), String> {
     ensure_dll_path();
     winfsp::winfsp_init().map_err(|e| format!("WinFsp başlatılamadı: {}", e))?;
     let fs = PassthroughFs {
         root,
         dir_buf: DirBuffer::new(),
         pending_delete: std::sync::Mutex::new(std::collections::HashSet::new()),
+        remote,
+        gateway,
     };
     // Boş FileSystemName / 0 sektör boyutu bazı Windows sürümlerinde
     // mount sonrası "Parametre hatalı" (ERROR_INVALID_PARAMETER) üretir.

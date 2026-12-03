@@ -8,6 +8,7 @@ pub(crate) const INDEX_FILE: &str = ".teledrive_index.json";
 pub(crate) const INDEX_BACKUP: &str = ".teledrive_index.json.bak";
 pub(crate) const SETTINGS_BACKUP_FILE: &str = "teleDrive-settings-backup.json";
 pub(crate) const FAILURES_FILE: &str = "failures.json";
+pub(crate) const REMOTE_INDEX_FILE: &str = "remote-index.json";
 
 pub(crate) const CACHE_LIMIT_MIN_GB: u64 = 1;
 pub(crate) const CACHE_LIMIT_MAX_GB: u64 = 200;
@@ -184,4 +185,23 @@ pub fn save_failures(dir: &Path, failures: &[Failure]) {
 /// Hata satırından yol çıkarır: "belgeler/rapor.txt parça 2: ..." -> "belgeler/rapor.txt"
 pub fn failure_path(line: &str) -> String {
     line.split([' ', ':']).find(|token| !token.is_empty()).unwrap_or(line).to_string()
+}
+
+/// Telegram'daki dosyaların yerel kopyası. Sürücü, yerelde olmayan dosyaları
+/// da gösterebilsin diye açılışta yüklenir.
+pub(crate) fn save_remote_index(dir: &Path, files: &[crate::virtual_tree::TreeFile]) {
+    let path = dir.join(REMOTE_INDEX_FILE);
+    let tmp = dir.join(format!("{}.tmp", REMOTE_INDEX_FILE));
+    if let Ok(body) = serde_json::to_vec(files) {
+        if std::fs::write(&tmp, body).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
+pub(crate) fn load_remote_index(dir: &Path) -> Vec<crate::virtual_tree::TreeFile> {
+    std::fs::read_to_string(dir.join(REMOTE_INDEX_FILE))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
 }

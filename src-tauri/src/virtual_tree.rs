@@ -19,6 +19,7 @@ const MAX_PART_LEN: usize = 120;
 const MAX_PATH_LEN: usize = 240;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct TreeFile {
     pub path: String,
     pub id: i32,

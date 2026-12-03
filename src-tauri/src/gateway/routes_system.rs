@@ -34,10 +34,23 @@ pub async fn mount(State(state): State<SharedState>, Json(body): Json<Value>) ->
     // yüzlerce kez listeleniyor (88 dosya -> 88.226 öğe) ya da sürücü
     // kilitleniyordu. `subst` yerel klasörü harf olarak gösterir; işletim
     // sisteminin kendi dosya sistemi çalıştığı için listeleme doğru ve hızlı.
-    let engine = state.engine.lock().await;
-    let root = engine.local_dir.clone();
-    drop(engine);
-    match crate::winfsp_fs::mount(root, &letter) { Ok(()) => ok(), Err(error) => fail(error) }
+    let (root, remote) = {
+        let engine = state.engine.lock().await;
+        let remote: Vec<crate::virtual_tree::TreeFile> = engine.remote_index.clone();
+        (engine.local_dir.clone(), std::sync::Arc::new(std::sync::Mutex::new(remote)))
+    };
+    // İndirme istekleri gateway'e döner: sürücü senkron, gateway asenkron.
+    let gateway = std::sync::Arc::new(std::sync::Mutex::new(
+        crate::gateway::read_config().and_then(|config| {
+            let port = config.get("port")?.as_u64()? as u16;
+            let token = config.get("token")?.as_str()?.to_string();
+            Some((port, token))
+        }),
+    ));
+    match crate::winfsp_fs::mount(root, &letter, remote, gateway) {
+        Ok(()) => ok(),
+        Err(error) => fail(error),
+    }
 }
 
 

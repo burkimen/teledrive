@@ -24,6 +24,7 @@ export const palettes = {
     logText: "#7dd3fc",
     authBgFrom: "#122033",
     authBgTo: "#0d1725",
+    qrSurface: "#ffffff",
     shadow: "rgba(0, 0, 0, .55)",
   },
   light: {
@@ -46,6 +47,7 @@ export const palettes = {
     logText: "#0b6291",
     authBgFrom: "#e8f4fd",
     authBgTo: "#f7fafc",
+    qrSurface: "#ffffff",
     shadow: "rgba(15, 23, 42, .18)",
   },
 };
@@ -71,6 +73,7 @@ const VAR_NAMES = {
   logText: "--log-text",
   authBgFrom: "--auth-bg-from",
   authBgTo: "--auth-bg-to",
+  qrSurface: "--qr-surface",
   shadow: "--shadow",
 };
 

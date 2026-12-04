@@ -108,7 +108,10 @@ impl Engine {
                 remote.push((f.id, f.path.clone()));
             }
         }
-        self.remote_index = index_entries.clone();
+        // DİKKAT: indeks burada ATANMAZ. Tur ortasında yazmak, indeks mesajı
+        // okunamadığında iyi indeksin üzerine boş liste yazıyordu; sonraki
+        // hata da bunu diske kaydedince arşiv kullanıcı için sıfırlanıyordu.
+        // Gerçek değer turun sonunda, yazma başarılıysa atanır.
         let mut path_ids: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
         for (id, path) in &remote { path_ids.insert(path.clone(), *id); }
         for f in &index_entries { path_ids.entry(f.path.clone()).or_insert(f.id); }
@@ -315,11 +318,22 @@ impl Engine {
         let mut new_ids: Vec<i32> = Vec::new();
         let mut send_err: Option<String> = None;
         for c in &chunks {
-            match client.send_message(tl::types::InputPeerSelf {},
-                grammers_client::message::InputMessage::new().text(c.clone())).await {
-                Ok(sent) => new_ids.push(sent.id()),
-                Err(e) => { send_err = Some(e.to_string()); break; }
+            // "No workers running" bağlantı havuzunun anlık ölümüdür; bir kez
+            // daha denemek turu kurtarır. Israrcıysa hata raporlanır.
+            let mut attempt = 0;
+            loop {
+                match client.send_message(tl::types::InputPeerSelf {},
+                    grammers_client::message::InputMessage::new().text(c.clone())).await {
+                    Ok(sent) => { new_ids.push(sent.id()); break; }
+                    Err(e) if attempt < 2 && e.to_string().contains("No workers") => {
+                        attempt += 1;
+                        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                        let _ = e;
+                    }
+                    Err(e) => { send_err = Some(e.to_string()); break; }
+                }
             }
+            if send_err.is_some() { break; }
         }
         match send_err {
             None => {

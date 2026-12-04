@@ -191,6 +191,11 @@ pub fn failure_path(line: &str) -> String {
 /// da gösterebilsin diye açılışta yüklenir.
 pub(crate) fn save_remote_index(dir: &Path, files: &[crate::virtual_tree::TreeFile]) {
     let path = dir.join(REMOTE_INDEX_FILE);
+    // Boş liste, iyi indeksin üzerine yazmaz: ağ hatası yüzünden bir tur boş
+    // döndüğünde kullanıcının arşivi sıfırlanmış gibi görünmesin.
+    if files.is_empty() && std::fs::metadata(&path).map(|meta| meta.len() > 4).unwrap_or(false) {
+        return;
+    }
     let tmp = dir.join(format!("{}.tmp", REMOTE_INDEX_FILE));
     if let Ok(body) = serde_json::to_vec(files) {
         if std::fs::write(&tmp, body).is_ok() {

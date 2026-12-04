@@ -17,6 +17,10 @@ fn main() {
     }
 
     // `teledrive native-probe` — ham motoru bağlar, süre kadar açık tutar.
+    if args.len() > 1 && args[1] == "update" {
+        std::process::exit(teledrive_lib::update::cli(&args[2..]));
+    }
+
     if args.len() > 1 && args[1] == "native-probe" {
         let letter = args.get(2).cloned().unwrap_or_else(|| "V".to_string());
         let seconds = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10);

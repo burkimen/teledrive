@@ -6,7 +6,7 @@
 
 mod native;
 mod engine;
-mod update;
+pub mod update;
 pub mod gateway;
 pub mod ipc;
 pub mod system;

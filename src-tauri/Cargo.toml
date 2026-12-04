@@ -1,6 +1,6 @@
 [package]
 name = "teledrive"
-version = "3.7.0"
+version = "3.7.1"
 license = "MIT"
 authors = ["burkimen"]
 description = "Telegram-backed virtual drive for Windows"

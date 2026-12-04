@@ -20,8 +20,8 @@ export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, o
   const handleSave = async () => {
     setSaveState("busy");
     const ok = await onSave();
-    setSaveState(ok ? "saved" : "idle");
-    if (ok) setTimeout(() => setSaveState("idle"), 2500);
+    setSaveState(ok ? "saved" : "failed");
+    setTimeout(() => setSaveState("idle"), ok ? 2500 : 6000);
   };
 
   return (
@@ -74,6 +74,7 @@ export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, o
             <Icon name={saveState === "saved" ? "check" : "refresh"} size={15}/>
             {saveState === "busy" ? t("general.saving")
               : saveState === "saved" ? t("general.saved")
+              : saveState === "failed" ? t("general.saveFailed")
               : t("general.save")}
           </button>
         </div>

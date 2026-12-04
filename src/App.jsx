@@ -129,9 +129,11 @@ export default function App() {
 
   const saveSettings = async () => {
     try {
+      // Tauri v2 komut argümanlarını camelCase bekler; snake_case gönderince
+      // çağrı sessizce reddediliyor ve "Kaydet" hiçbir şey yapmıyor görünüyordu.
       await invoke("set_settings", {
-        cache_limit_gb: Number(engine.settings.cache_limit_gb),
-        sync_interval_min: Number(engine.settings.sync_interval_min),
+        cacheLimitGb: Number(engine.settings.cache_limit_gb),
+        syncIntervalMin: Number(engine.settings.sync_interval_min),
       });
       engine.notify("ok", t("app.saved"));
       await engine.loadSettings();

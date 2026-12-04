@@ -301,5 +301,6 @@
   "files.items": "{count} dosya",
   "files.colPath": "YOL",
   "files.emptyFolder": "Bu klasör boş",
-  "general.saving": "Kaydediliyor…"
+  "general.saving": "Kaydediliyor…",
+  "general.saveFailed": "Kaydedilemedi"
 }

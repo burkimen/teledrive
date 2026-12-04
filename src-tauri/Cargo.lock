@@ -4158,7 +4158,7 @@ dependencies = [
 
 [[package]]
 name = "teledrive"
-version = "3.9.4"
+version = "3.9.5"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -18,6 +18,21 @@ impl Engine {
         // v2 manifest: isim -> {size, mtime_ms}. Eski düz isim listesi göç edilir;
         // zaten yüklenmiş dosyaların gereksizce tekrar yüklenmesi önlenir.
         let mut uploaded_names = parse_manifest(&manifest_raw, &self.local_dir);
+        // Manifest kaybolmuş ama Telegram'da zaten dosyalar varsa (kullanıcı
+        // önbellek klasörünü temizledi), bunları yüklenmiş say. Yoksa 200 MB'lık
+        // arşiv baştan yüklenir ve Telegram'da ikinci kopya oluşur.
+        if uploaded_names.is_empty() && !self.remote_index.is_empty() {
+            for file in &self.remote_index {
+                let path = self.local_dir.join(&file.path);
+                if let Ok(metadata) = std::fs::metadata(&path) {
+                    uploaded_names.insert(file.path.clone(), SyncEntry {
+                        size: metadata.len(),
+                        mtime_ms: super::paths::file_mtime_ms(&path),
+                    });
+                }
+            }
+            let _ = write_manifest(&self.local_dir, &uploaded_names);
+        }
 
         let mut uploaded = 0usize;
         let mut changed = 0usize;
@@ -81,7 +96,10 @@ impl Engine {
                     remote.push((msg.id(), vt::display_name(&text, &raw_name)));
                 }
             }
-            if remote.len() >= 100 { break; }
+            // Sabit 100'lük pencere, 100'den fazla dosyası olan arşivde
+            // fazlasını görünmez yapıyordu; her senkronda farklı 14 dosya
+            // indeksten düşüyordu. Tüm medya taranır.
+            if remote.len() >= 5000 { break; }
         }
         // İndeks mesajındakidosyalar uzak listeye girmezse (ör. 100 mesajlık
         // pencere dışında kaldıysa) indirme listesine eklenir.
@@ -266,17 +284,31 @@ impl Engine {
         // Sanal klasör ağacını Telegram'da tek indeks mesajı olarak tut.
         // Yeni mesaj yazılmadan eskisi silinmez: yazma hatasında son bilinen
         // ağaç korunur. İndeks de manifest gibi yalnızca gerçek başarıda güncellenir.
+        // Kimlik çözümü iki kaynaktan: bu turda indirilenler ve önceki indeks.
+        // Yalnız ilkine bakmak, o turda dokunulmayan her dosyayı id=0 yapıyor;
+        // sonraki `retain(id > 0)` onları indeksten siliyordu. Her senkronda
+        // index biraz daha küçülüyor, dosyalar Telegram'da dururken kayboluyordu.
+        let previous_ids: std::collections::HashMap<&str, i32> = index_entries.iter()
+            .filter(|file| file.id > 0)
+            .map(|file| (file.path.as_str(), file.id))
+            .collect();
         let mut all_files: Vec<vt::TreeFile> = uploaded_names.iter().map(|(path, e)| {
-            vt::TreeFile { path: path.clone(), id: path_ids.get(path).copied().unwrap_or(0),
-                size: e.size, mtime_ms: e.mtime_ms }
+            let id = path_ids.get(path).copied()
+                .or_else(|| previous_ids.get(path.as_str()).copied())
+                .unwrap_or(0);
+            vt::TreeFile { path: path.clone(), id, size: e.size, mtime_ms: e.mtime_ms }
         }).collect();
         for f in &index_entries {
             if !all_files.iter().any(|x| x.path == f.path) { all_files.push(f.clone()); }
         }
-        all_files.retain(|f| f.id > 0);
+        // Kimliği çözülemeyen dosya indeksten ATILMAZ: T: listesinde adı ve
+        // boyutuyla durur, sonraki senkronda kimliği çözülür. Atılırsa dosya
+        // Telegram'da dururken kullanıcı için kayboluyordu.
+        all_files.retain(|f| !f.path.is_empty());
         all_files.sort_by(|a, b| a.path.cmp(&b.path));
         // Büyük ağaç tek mesaja sığmaz (Telegram 4096 karakter); parçalara bölünür.
-        let chunks = vt::index_chunks(&all_files);
+        let addressable: Vec<vt::TreeFile> = all_files.iter().filter(|f| f.id > 0).cloned().collect();
+        let chunks = vt::index_chunks(&addressable);
         let mut new_ids: Vec<i32> = Vec::new();
         let mut send_err: Option<String> = None;
         for c in &chunks {

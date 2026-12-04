@@ -45,7 +45,6 @@ impl NativeHost {
         let device = wide::wide(OsStr::new(DEVICE));
         let mount_point = wide::wide(OsStr::new(&format!("{}:", letter.trim_end_matches(':'))));
 
-        eprintln!("[td] create device={}", DEVICE);
         let mut file_system: *mut FSP_FILE_SYSTEM = std::ptr::null_mut();
         let created = unsafe {
             FspFileSystemCreate(
@@ -60,19 +59,27 @@ impl NativeHost {
         }
 
         unsafe {
+            // UserContext: WinFsp bunu her callback'e taşır. Global durum
+            // kullanıyoruz ama alanın dolu olması sürücünün kurulumunu tamamlar.
+            (*file_system).UserContext = Arc::as_ptr(&state) as *mut std::ffi::c_void;
             FspFileSystemSetOperationGuardStrategyF(
                 file_system,
                 FSP_FILE_SYSTEM_OPERATION_GUARD_STRATEGY_FSP_FILE_SYSTEM_OPERATION_GUARD_STRATEGY_COARSE,
             );
-            let mounted = FspFileSystemSetMountPoint(file_system, mount_point.as_ptr() as *mut u16);
-            if mounted != STATUS_SUCCESS {
-                FspFileSystemDelete(file_system);
-                return Err(format!("Mount noktası ayarlanamadı: {:#x}", mounted));
-            }
+
+            // C örneğinde bağlama önce, dispatcher sonra; fakat Windows birimi
+            // ancak dispatcher çalışırken tanıyor. Dispatcher'ı önce başlatıp
+            // ardından bağlıyoruz.
             let started = FspFileSystemStartDispatcher(file_system, 0);
             if started != STATUS_SUCCESS {
                 FspFileSystemDelete(file_system);
                 return Err(format!("Dispatcher başlatılamadı: {:#x}", started));
+            }
+            let mounted = FspFileSystemSetMountPoint(file_system, mount_point.as_ptr() as *mut u16);
+            if mounted != STATUS_SUCCESS {
+                FspFileSystemStopDispatcher(file_system);
+                FspFileSystemDelete(file_system);
+                return Err(format!("Mount noktası ayarlanamadı: {:#x}", mounted));
             }
         }
 

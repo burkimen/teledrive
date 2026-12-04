@@ -4,6 +4,8 @@ use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
+/// NTSTATUS değeri (WinFsp callback'lerinin dönüş tipi).
+pub type STATUS = i32;
 /// `STATUS_SUCCESS`
 pub const STATUS_SUCCESS: i32 = 0;
 pub const STATUS_OBJECT_NAME_NOT_FOUND: i32 = 0xC000_0034u32 as i32;

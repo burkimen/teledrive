@@ -29,7 +29,7 @@ pub fn fill(path: &std::path::Path, info: &mut FSP_FSCTL_FILE_INFO) {
         return;
     }
     let Some(current) = state::current() else {
-        info.FileAttributes = FILE_ATTRIBUTE_ARCHIVE;
+        info.FileAttributes = 0;
         return;
     };
     if let Some(size) = current.remote_size(path) {
@@ -39,8 +39,19 @@ pub fn fill(path: &std::path::Path, info: &mut FSP_FSCTL_FILE_INFO) {
     } else if current.is_remote_directory(path) {
         info.FileAttributes = FILE_ATTRIBUTE_DIRECTORY;
     } else {
-        info.FileAttributes = FILE_ATTRIBUTE_ARCHIVE;
+        info.FileAttributes = 0;
     }
+}
+
+/// Dosya yoksa yerelde oluşturur (Windows kaydetme akışı).
+pub unsafe fn ensure_open(path: &std::path::Path) -> bool {
+    if path.exists() { return true; }
+    let is_dir = false;
+    if let Some(parent) = path.parent() {
+        if !parent.exists() { return false; }
+    }
+    if is_dir { std::fs::create_dir_all(path).is_ok() }
+    else { std::fs::File::create(path).is_ok() }
 }
 
 pub unsafe extern "C" fn get_security_by_name(
@@ -50,7 +61,6 @@ pub unsafe extern "C" fn get_security_by_name(
     _security_descriptor: PSECURITY_DESCRIPTOR,
     security_descriptor_size: *mut SIZE_T,
 ) -> NTSTATUS {
-    eprintln!("[td] get_security_by_name");
     let Some(current) = state::current() else {
         return STATUS_ACCESS_DENIED;
     };
@@ -79,13 +89,18 @@ pub unsafe extern "C" fn open(
     file_context: *mut PVOID,
     file_info: *mut FSP_FSCTL_FILE_INFO,
 ) -> NTSTATUS {
-    eprintln!("[td] open");
     let Some(current) = state::current() else {
         return STATUS_ACCESS_DENIED;
     };
     let Some(path) = path_from_ptr(&current.root, file_name) else {
         return STATUS_ACCESS_DENIED;
     };
+    // Telegram'da duran dosya açılmadan önce indirilir; Windows kaydetme
+    // akışında dosya yoksa yerelde oluşturulur.
+    if !path.exists() { let _ = current.ensure_local(&path); }
+    if !path.exists() && !current.is_remote_directory(&path) && !ensure_open(&path) {
+        return STATUS_OBJECT_NAME_NOT_FOUND;
+    }
     let mut info: FSP_FSCTL_FILE_INFO = std::mem::zeroed();
     fill(&path, &mut info);
     if info.FileAttributes == 0 {
@@ -105,7 +120,6 @@ pub unsafe extern "C" fn get_file_info(
     file_context: PVOID,
     file_info: *mut FSP_FSCTL_FILE_INFO,
 ) -> NTSTATUS {
-    eprintln!("[td] get_file_info");
     if file_context.is_null() || file_info.is_null() {
         return STATUS_ACCESS_DENIED;
     }
@@ -122,11 +136,13 @@ pub unsafe extern "C" fn read(
     length: ULONG,
     bytes_transferred: PULONG,
 ) -> NTSTATUS {
-    eprintln!("[td] read");
     if file_context.is_null() || buffer.is_null() || bytes_transferred.is_null() {
         return STATUS_ACCESS_DENIED;
     }
     let path = &*(file_context as *const PathBuf);
+    if let Some(current) = state::current() {
+        if !path.exists() { let _ = current.ensure_local(path); }
+    }
     if let Ok(mut file) = std::fs::File::open(path) {
         if file.seek(SeekFrom::Start(offset)).is_err() {
             return STATUS_ACCESS_DENIED;

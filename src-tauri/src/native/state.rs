@@ -38,6 +38,81 @@ impl FsState {
         remote.iter().find(|file| file.path == name).map(|file| file.size)
     }
 
+    fn relative(&self, path: &std::path::Path) -> String {
+        path.strip_prefix(&self.root)
+            .map(|rest| rest.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default()
+    }
+
+    /// Yerelde ya da Telegram indexinde bulunuyor mu?
+    pub fn exists(&self, path: &std::path::Path) -> bool {
+        if path.exists() { return true; }
+        let name = self.relative(path);
+        self.remote.lock()
+            .map(|remote| {
+                remote.iter().any(|file| file.path == name)
+                    || (!name.is_empty()
+                        && remote.iter().any(|file| file.path.starts_with(&format!("{}/", name))))
+            })
+            .unwrap_or(false)
+    }
+
+    /// Yerelde yoksa Telegram'dan indirir. `read` senkron olduğu için bloklar.
+    pub fn ensure_local(&self, path: &std::path::Path) -> Result<(), crate::native::wide::STATUS> {
+        use crate::native::wide::*;
+        if path.exists() { return Ok(()); }
+        let name = self.relative(path);
+        let id = {
+            let remote = self.remote.lock().map_err(|_| STATUS_ACCESS_DENIED)?;
+            remote.iter().find(|file| file.path == name).map(|file| file.id)
+        };
+        let Some(id) = id else { return Err(STATUS_OBJECT_NAME_NOT_FOUND); };
+        let endpoint = self.gateway.lock().map_err(|_| STATUS_ACCESS_DENIED)?.clone();
+        let Some((port, token)) = endpoint else { return Err(STATUS_ACCESS_DENIED); };
+        let body = serde_json::json!({ "id": id, "name": name });
+        let answer = ureq::post(&format!("http://127.0.0.1:{}/download", port))
+            .set("x-teledrive-token", &token)
+            .timeout(std::time::Duration::from_secs(180))
+            .send_json(body);
+        match answer {
+            Ok(_) if path.exists() => Ok(()),
+            _ => Err(STATUS_IO_DEVICE_ERROR),
+        }
+    }
+
+    /// Yerel dosyalar + sanal klasörlerin ilk bileşeni, sıralı ve tekil.
+    pub fn visible_names(&self, directory: &std::path::Path) -> Vec<String> {
+        let mut names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if let Ok(entries) = std::fs::read_dir(directory) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                // Uygulamanın kendi indeks dosyaları sanal sürücüde görünmez;
+                // 89 gerçek dosya + 2 dahili dosya = 91 değil, 89 satır.
+                if name == ".teledrive_index.json" || name == ".teledrive_index.json.bak" {
+                    continue;
+                }
+                names.insert(name);
+            }
+        }
+        let prefix = self.relative(directory);
+        if let Ok(remote) = self.remote.lock() {
+            for file in remote.iter() {
+                let rest = if prefix.is_empty() {
+                    file.path.as_str()
+                } else {
+                    match file.path.strip_prefix(&format!("{}/", prefix)) { Some(rest) => rest, None => continue }
+                };
+                if let Some(head) = rest.split('/').next() {
+                    if head.is_empty() || head.starts_with("_teledrive_selftest") {
+                        continue;
+                    }
+                    names.insert(head.to_string());
+                }
+            }
+        }
+        names.into_iter().collect()
+    }
+
     /// Altında dosya bulunan bir yol klasördür.
     pub fn is_remote_directory(&self, path: &std::path::Path) -> bool {
         let relative = match path.strip_prefix(&self.root) {

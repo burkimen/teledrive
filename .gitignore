@@ -28,3 +28,6 @@ tests/soak-report.txt
 tests/engine-stderr.txt
 tests/native-probe.txt
 tests/native-stderr.txt
+
+# Round-by-round measurement logs stay local
+tests/*.txt

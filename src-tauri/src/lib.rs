@@ -273,8 +273,23 @@ pub fn run() {
 pub fn native_probe(letter: &str, seconds: u64) -> Result<String, String> {
     use std::sync::{Arc, Mutex};
     let root = std::path::PathBuf::from("C:/Users/Burak/TeleDriveVirtual");
-    let remote = Arc::new(Mutex::new(Vec::new()));
-    let gateway = Arc::new(Mutex::new(None));
+    // Gerçek mount ile aynı durum: uzan index ve gateway adresi yüklü.
+    // Böylece sondada talep üzerine indirme yolu da ölçülebiliyor.
+    let appdata = std::env::var("APPDATA")
+        .unwrap_or_else(|_| "C:/Users/Burak/AppData/Roaming".to_string());
+    let index = std::path::Path::new(&appdata).join("TeleDrive/remote-index.json");
+    let remote = std::fs::read_to_string(index)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<crate::virtual_tree::TreeFile>>(&raw).ok())
+        .unwrap_or_default();
+    let remote = Arc::new(Mutex::new(remote));
+    let gateway = crate::gateway::read_config().and_then(|config| {
+        Some((
+            config.get("port")?.as_u64()? as u16,
+            config.get("token")?.as_str()?.to_string(),
+        ))
+    });
+    let gateway = Arc::new(Mutex::new(gateway));
     let host = native::NativeHost::mount(root, letter, remote, gateway)?;
     let label = host.mount_label();
     std::thread::sleep(std::time::Duration::from_secs(seconds));

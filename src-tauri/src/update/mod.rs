@@ -136,11 +136,14 @@ pub fn cli(args: &[String]) -> i32 {
                 Some(explicit) => std::path::PathBuf::from(explicit),
                 None => {
                     let state = snapshot();
-                    if state.setup.is_empty() {
-                        println!("error: hazır paket yok, önce `update check`");
-                        return 1;
+                    let remembered = std::path::PathBuf::from(&state.setup);
+                    match remembered.exists().then_some(remembered).or_else(download::find_setup) {
+                        Some(path) => path,
+                        None => {
+                            println!("error: hazır paket yok, önce `update check`");
+                            return 1;
+                        }
                     }
-                    std::path::PathBuf::from(&state.setup)
                 }
             };
             if !path.exists() { println!("error: paket bulunamadı: {}", path.display()); return 1; }

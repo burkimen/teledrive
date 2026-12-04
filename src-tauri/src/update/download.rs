@@ -93,3 +93,32 @@ pub fn download_release(release: &Release) -> Result<PathBuf, String> {
     std::fs::rename(&partial, &target).map_err(|e| format!("Yerine konamadı: {}", e))?;
     Ok(target)
 }
+
+/// Diskte indirilmiş kurulum paketini arar.
+///
+/// Durum bellekte tutulduğu için ayrı bir süreç (komut satırı) arayüzün
+/// indirdiğini göremez; dosyanın kendisi tek ortak gerçektir.
+pub fn find_setup() -> Option<PathBuf> {
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in std::fs::read_dir(updates_dir()).ok()?.flatten() {
+        let path = entry.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !name.starts_with("TeleDrive_") || !name.ends_with(".exe") || !name.contains("setup") {
+            continue;
+        }
+        // Eski bir paket diskte duruyorsa sürüm düşürmeye yol açmasın.
+        let version = name
+            .trim_start_matches("TeleDrive_")
+            .split("_x64")
+            .next()
+            .unwrap_or("");
+        if !super::is_newer(version, &super::current_version()) {
+            continue;
+        }
+        let Some(modified) = entry.metadata().and_then(|m| m.modified()).ok() else { continue };
+        if best.as_ref().map(|(stamp, _)| modified > *stamp).unwrap_or(true) {
+            best = Some((modified, path));
+        }
+    }
+    best.map(|(_, path)| path)
+}

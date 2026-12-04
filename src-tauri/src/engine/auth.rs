@@ -44,7 +44,7 @@ impl Engine {
         let same = self.qr_token.as_ref().map(|t| t == &token).unwrap_or(false);
         if !same {
             self.qr_token_history.push((self.qr_generation, token.clone()));
-            if self.qr_token_history.len() > 4 { self.qr_token_history.remove(0); }
+            if self.qr_token_history.len() > 12 { self.qr_token_history.remove(0); }
         }
         self.qr_token = Some(token);
         if !same { self.qr_generation += 1; }
@@ -97,6 +97,7 @@ impl Engine {
         }
         if candidates.is_empty() { return Ok("waiting_scan".into()); }
 
+        let mut refusal: Option<String> = None;
         for (idx, token) in candidates.iter().enumerate() {
             match client.invoke(&ImportLoginToken { token: token.clone() }).await {
                 Ok(tl::enums::auth::LoginToken::Success(_)) => {
@@ -116,6 +117,7 @@ impl Engine {
                 Ok(_) => {}
                 Err(e) => {
                     let m = e.to_string();
+                    if refusal.is_none() { refusal = Some(m.clone()); }
                     if m.contains("SESSION_PASSWORD_NEEDED") {
                         // QR ONAYLANDI; yalnızca iki adımlı doğrulama parolası eksik.
                         self.qr_2fa_pending = true;
@@ -137,7 +139,14 @@ impl Engine {
             }
         }
         self.status = "waiting_scan".into();
-        self.log("QR henüz onaylanmadı — Telegram'da onayladıktan sonra tekrar deneyin");
+        if let Some(reason) = refusal {
+            if self.qr_last_error.as_deref() != Some(reason.as_str()) {
+                self.log(format!("QR onayı reddedildi: {}", reason));
+                self.qr_last_error = Some(reason);
+            }
+        } else {
+            self.log("QR henüz onaylanmadı — Telegram'da onayladıktan sonra tekrar deneyin");
+        }
         Ok("waiting_scan".into())
     }
 

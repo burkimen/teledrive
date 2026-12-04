@@ -17,6 +17,8 @@ pub(crate) fn new_cmd(name: &str) -> std::process::Command {
 /// Single owner of engine state. Every field is `pub` because the split
 /// modules below implement `impl Engine` blocks in the same crate.
 pub struct Engine {
+    /// Son QR onay hatası; aynı hata tekrar tekrar log'lanmasın.
+    pub qr_last_error: Option<String>,
     pub client: Option<grammers_client::Client>,
     pub session_path: PathBuf,
     pub local_dir: PathBuf,
@@ -60,6 +62,7 @@ impl Engine {
         let local = PathBuf::from("C:/Users/Burak/TeleDriveVirtual");
         let _ = std::fs::create_dir_all(&local);
         Self {
+            qr_last_error: None,
             client: None,
             session_path: dir.join("session.db"),
             local_dir: local,

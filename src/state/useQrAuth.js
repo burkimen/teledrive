@@ -116,7 +116,8 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
     if (authorized || needsPassword || !qr) return undefined;
     const timer = setInterval(() => {
       setQrExpiresIn((previous) => {
-        if (previous <= 1) {
+        // Altı saniye kala yenile: kullanıcı tam sınırda tararsa QR ölü yakalanmasın.
+        if (previous <= 6) {
           if (!refreshBusy.current) {
             refreshBusy.current = true;
             invoke("qr_start").then(applyQr).catch(() => {}).finally(() => { refreshBusy.current = false; });

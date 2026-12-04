@@ -17,6 +17,18 @@ fn main() {
     }
 
     // `teledrive native-probe` — ham motoru bağlar, süre kadar açık tutar.
+    if args.len() > 1 && args[1] == "qr-diag" {
+        let runtime = match tokio::runtime::Runtime::new() {
+            Ok(runtime) => runtime,
+            Err(error) => { eprintln!("runtime: {}", error); std::process::exit(1); }
+        };
+        let mut engine = teledrive_lib::engine::Engine::new();
+        match runtime.block_on(engine.qr_diagnose()) {
+            Ok(report) => { println!("{}", report); std::process::exit(0); }
+            Err(error) => { println!("hata: {}", error); std::process::exit(1); }
+        }
+    }
+
     if args.len() > 1 && args[1] == "update" {
         std::process::exit(teledrive_lib::update::cli(&args[2..]));
     }

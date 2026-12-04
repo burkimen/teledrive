@@ -5,7 +5,7 @@
 //! below is a thin call into that process.
 
 mod native;
-mod engine;
+pub mod engine;
 pub mod update;
 pub mod gateway;
 pub mod ipc;

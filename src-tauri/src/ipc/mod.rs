@@ -58,9 +58,29 @@ pub fn unpack_unit(answer: Value) -> Result<(), String> {
 
 /// Starts the gateway when it is not answering, then returns a client.
 /// Starting twice is safe: the second process fails to bind and exits.
+/// Zorla sonlandırır; süreç yoksa sessizce geçer.
+fn kill_pid(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("taskkill")
+        .args(["/f", "/pid", &pid.to_string()])
+        .creation_flags(0x08000000)
+        .output();
+}
+
 pub fn ensure_running() -> Result<GatewayClient, String> {
     if crate::gateway::is_running() {
         if let Some(client) = GatewayClient::discover() { return Ok(client); }
+    }
+
+    // Bayat kayıt: önceki motor ölmüş ama gateway.json hâlâ onun pid'ini ve
+    // portunu gösteriyor. Temizlenmezse yeni süreç aynı portu açamaz, ölür ve
+    // her denemede bir ceset daha birikir.
+    if let Some(config) = crate::gateway::read_config() {
+        if let Some(pid) = config.get("pid").and_then(|value| value.as_u64()) {
+            kill_pid(pid as u32);
+        }
+        crate::gateway::clear_config();
+        std::thread::sleep(std::time::Duration::from_millis(400));
     }
 
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;

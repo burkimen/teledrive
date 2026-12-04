@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../i18n";
 
 const POLL_MS = 5000;
 
@@ -8,6 +9,10 @@ const POLL_MS = 5000;
  * down, but nothing syncs and no drive exists, so the state must be visible.
  */
 export function useGateway() {
+  const { t } = useI18n();
+  // Ref keeps `start` stable; a changing `t` identity would restart the watchdog.
+  const text = useRef(t);
+  text.current = t;
   const [state, setState] = useState({ running: false, port: 0, label: "stopped" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +27,12 @@ export function useGateway() {
     setBusy(true);
     setError("");
     try {
-      await invoke("gateway_start");
+      // Without a deadline a hung spawn leaves the button on "Başlatılıyor..."
+      // forever and the user has no way back.
+      await Promise.race([
+        invoke("gateway_start"),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(text.current("gateway.startTimeout"))), 25000)),
+      ]);
       await refresh();
     } catch (problem) {
       setError(String(problem));

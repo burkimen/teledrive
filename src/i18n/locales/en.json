@@ -262,5 +262,8 @@
   "dur.sec": "{n}s",
   "dur.min": "{n}m",
   "dur.minSec": "{m}m {s}s",
-  "dur.hour": "{n}h"
+  "dur.hour": "{n}h",
+  "gateway": {
+    "startTimeout": "The engine did not start within 25 seconds. Try closing and reopening the app."
+  }
 }

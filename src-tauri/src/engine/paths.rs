@@ -74,6 +74,10 @@ pub(crate) fn collect_tree_files(root: &Path) -> Vec<(String, PathBuf, u64, u64)
             if path.is_dir() {
                 walk(root, &path, out);
             } else if let Ok(metadata) = entry.metadata() {
+                // 0 bayt = yarım kalmış indirme ya da boş kabuk dosya. Yüklemeye
+                // kalkışırsa Telegram FILE_PARTS_INVALID döner ve tek dosya
+                // yüzünden bütün senkron düşerdi.
+                if metadata.len() == 0 { continue; }
                 if let Ok(relative) = path.strip_prefix(root) {
                     let rel = relative.to_string_lossy().replace('\\', "/");
                     out.push((rel, path.clone(), metadata.len(), file_mtime_ms(&path)));

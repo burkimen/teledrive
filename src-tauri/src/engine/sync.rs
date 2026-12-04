@@ -35,11 +35,18 @@ impl Engine {
             // Değişmeyen dosyaları sayaça katmak ilerlemeyi hiç bitirmezdi.
             self.progress.set_active(&name);
             self.progress.add_total(1, size);
-            let up = client.upload_file(&p).await.map_err(|e| e.to_string())?;
+            // Tek dosyanın hatası bütün turu düşürmemeli: adıyla kaydedilir,
+            // sonraki dosyaya geçilir. Yoksa bir bozuk dosya senkronu kilitler.
+            let up = match client.upload_file(&p).await {
+                Ok(up) => up,
+                Err(e) => { manifest_errors.push(format!("{}: {}", name, e)); continue; }
+            };
             let caption = vt::encode_caption(&name, size, mt);
-            client.send_message(tl::types::InputPeerSelf {},
-                grammers_client::message::InputMessage::new().text(caption).file(up)).await
-                .map_err(|e| e.to_string())?;
+            if let Err(e) = client.send_message(tl::types::InputPeerSelf {},
+                grammers_client::message::InputMessage::new().text(caption).file(up)).await {
+                manifest_errors.push(format!("{}: {}", name, e));
+                continue;
+            }
             uploaded_names.insert(name.clone(), SyncEntry { size, mtime_ms: mt });
             // Çökme/kopma durumunda sonraki tur aynı dosyayı tekrar yüklemesin:
             // her başarılı yüklemeden sonra manifesti hemen yaz.

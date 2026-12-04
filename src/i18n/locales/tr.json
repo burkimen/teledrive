@@ -262,5 +262,8 @@
   "dur.sec": "{n} sn",
   "dur.min": "{n} dk",
   "dur.minSec": "{m} dk {s} sn",
-  "dur.hour": "{n} sa"
+  "dur.hour": "{n} sa",
+  "gateway": {
+    "startTimeout": "Motor 25 saniye içinde açılmadı. Programı kapatıp yeniden açmayı dene."
+  }
 }

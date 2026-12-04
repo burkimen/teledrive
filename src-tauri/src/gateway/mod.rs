@@ -29,7 +29,9 @@ const TOKEN_HEADER: &str = "x-teledrive-token";
 
 /// Shared state of the gateway process.
 pub struct GatewayState {
-    pub engine: Mutex<Engine>,
+    pub engine: tokio::sync::Mutex<crate::engine::Engine>,
+    /// Bağlı sanal sürücü. `None` ise hiçbir harf bağlı değil.
+    pub drive: std::sync::Mutex<Option<crate::native::NativeHost>>,
 }
 
 pub type SharedState = Arc<GatewayState>;
@@ -81,7 +83,7 @@ async fn require_token(State(token): State<String>, headers: HeaderMap, request:
 }
 
 pub async fn serve(port: u16, token: String) -> Result<(), String> {
-    let state: SharedState = Arc::new(GatewayState { engine: Mutex::new(Engine::new()) });
+    let state: SharedState = Arc::new(GatewayState { engine: Mutex::new(Engine::new()), drive: std::sync::Mutex::new(None) });
 
     let protected = Router::new()
         .route("/status", get(routes_data::status))

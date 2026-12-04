@@ -10,7 +10,6 @@ pub mod gateway;
 pub mod ipc;
 pub mod system;
 mod virtual_tree;
-pub mod winfsp_fs;
 
 use serde_json::{json, Value};
 use tauri::Manager;

@@ -29,17 +29,11 @@ pub async fn mount(State(state): State<SharedState>, Json(body): Json<Value>) ->
         Err(error) => return fail(error),
     };
 
-    // WinFsp sürücüsü yerine `subst` kullanılıyor. WinFsp passthrough'unda
-    // dizin listeleme Windows'un marker'ını ilerletemiyordu: aynı dosya
-    // yüzlerce kez listeleniyor (88 dosya -> 88.226 öğe) ya da sürücü
-    // kilitleniyordu. `subst` yerel klasörü harf olarak gösterir; işletim
-    // sisteminin kendi dosya sistemi çalıştığı için listeleme doğru ve hızlı.
     let (root, remote) = {
         let engine = state.engine.lock().await;
         let remote: Vec<crate::virtual_tree::TreeFile> = engine.remote_index.clone();
         (engine.local_dir.clone(), std::sync::Arc::new(std::sync::Mutex::new(remote)))
     };
-    // İndirme istekleri gateway'e döner: sürücü senkron, gateway asenkron.
     let gateway = std::sync::Arc::new(std::sync::Mutex::new(
         crate::gateway::read_config().and_then(|config| {
             let port = config.get("port")?.as_u64()? as u16;
@@ -47,20 +41,28 @@ pub async fn mount(State(state): State<SharedState>, Json(body): Json<Value>) ->
             Some((port, token))
         }),
     ));
-    match crate::winfsp_fs::mount(root, &letter, remote, gateway) {
-        Ok(()) => ok(),
+
+    let mut slot = match state.drive.lock() {
+        Ok(slot) => slot,
+        Err(_) => return fail("Sürücü kilidi bozuldu".into()),
+    };
+    // Önceki bağlantı varsa düşürülür; aynı harfe iki birim bağlanamaz.
+    slot.take();
+    match crate::native::NativeHost::mount(root, &letter, remote, gateway) {
+        Ok(host) => { *slot = Some(host); ok() }
         Err(error) => fail(error),
     }
 }
 
 
-pub async fn unmount(State(_state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
+
+pub async fn unmount(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
     let raw = body.get("letter").and_then(|value| value.as_str()).unwrap_or("T");
     let letter = match system::normalize_drive_letter(raw) {
         Ok(letter) => letter,
         Err(error) => return fail(error),
     };
-    crate::winfsp_fs::unmount();
+    if let Ok(mut slot) = state.drive.lock() { slot.take(); }
     for _ in 0..30 {
         if !system::test_path_is_true(&letter) { return ok(); }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -110,7 +112,7 @@ pub async fn shutdown(State(state): State<SharedState>, Json(body): Json<Value>)
     if !allowed {
         return fail("shutdown requires allowed_yes".into());
     }
-    if crate::winfsp_fs::is_mounted() { crate::winfsp_fs::unmount(); }
+    
     let mut engine = state.engine.lock().await;
     if let Some(client) = engine.client.as_ref() {
         let _ = client.sign_out().await;

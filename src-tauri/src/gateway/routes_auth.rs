@@ -44,16 +44,17 @@ pub async fn password_confirm(State(state): State<SharedState>, Json(body): Json
 pub async fn logout(State(state): State<SharedState>, Json(_body): Json<Value>) -> Json<Value> {
     let mut engine = state.engine.lock().await;
 
-    if crate::winfsp_fs::is_mounted() {
-        crate::winfsp_fs::unmount();
-        engine.log("Çıkış öncesi sanal sürücü kaldırıldı");
-        let still = crate::system::mounted_letters();
-        if !still.is_empty() {
-            engine.log(format!("Sürücü hâlâ bağlı: {}", still.join(", ")));
-            return fail(format!(
-                "{} sürücüsü kaldırılamadı. Bu sürücüde açık bir dosya veya klasör penceresi varsa kapatıp tekrar deneyin.",
-                still.join(", ")
-            ));
+    if let Ok(mut slot) = state.drive.lock() {
+        if slot.take().is_some() {
+            engine.log("Çıkış öncesi sanal sürücü kaldırıldı");
+            let still = crate::system::mounted_letters();
+            if !still.is_empty() {
+                engine.log(format!("Sürücü hâlâ bağlı: {}", still.join(", ")));
+                return fail(format!(
+                    "{} sürücüsü kaldırılamadı. Bu sürücüde açık bir dosya veya klasör penceresi varsa kapatıp tekrar deneyin.",
+                    still.join(", ")
+                ));
+            }
         }
     }
 

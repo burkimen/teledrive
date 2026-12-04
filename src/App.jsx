@@ -12,6 +12,8 @@ import { useEngine } from "./state/useEngine";
 import { useQrAuth } from "./state/useQrAuth";
 import { useSmartSync } from "./state/useSmartSync";
 import { useGateway } from "./state/useGateway";
+import { useUpdate } from "./state/useUpdate";
+import UpdatePill from "./components/UpdatePill";
 import { useI18n } from "./i18n";
 
 const EMPTY_ARRAY = [];
@@ -20,6 +22,8 @@ export default function App() {
   const { t } = useI18n();
   const engine = useEngine();
   const { gateway, gatewayBusy, gatewayError, startGateway } = useGateway();
+  const { update, updateBusy, checkUpdate, installUpdate } = useUpdate();
+  const [settingsTab, setSettingsTab] = useState("general");
   const [tab, setTab] = useState("overview");
   const [letter, setLetter] = useState("T");
   const [busy, setBusy] = useState("");
@@ -183,7 +187,7 @@ export default function App() {
 
   return (
     <div className="shell">
-      <Sidebar tab={tab} onTab={setTab} authorized={engine.authorized}
+      <Sidebar tab={tab} onTab={setTab} authorized={engine.authorized} version={update.current}
                authError={engine.status.auth_check === "error"}/>
 
       <main className="main">
@@ -196,6 +200,9 @@ export default function App() {
         <GatewayBanner gateway={gateway} busy={gatewayBusy} error={gatewayError} onStart={startGateway}/>
 
         <Toast message={engine.message}/>
+
+        <UpdatePill update={update} onInstall={installUpdate}
+                    onOpenAbout={() => { setSettingsTab("about"); setTab("settings"); }}/>
 
         {tab === "overview" && (
           <OverviewView engine={engine} auth={auth} syncBusy={busy === "sync"}

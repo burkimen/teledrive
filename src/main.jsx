@@ -7,6 +7,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/views.css";
+import "./styles/update.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

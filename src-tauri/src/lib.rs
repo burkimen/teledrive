@@ -6,6 +6,7 @@
 
 mod native;
 mod engine;
+mod update;
 pub mod gateway;
 pub mod ipc;
 pub mod system;
@@ -199,6 +200,72 @@ async fn open_folder() -> Result<(), String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// ---------------------------------------------------------------- güncelleme
+
+#[tauri::command]
+async fn update_status() -> serde_json::Value {
+    serde_json::json!(update::snapshot())
+}
+
+/// GitHub'ı sorar. Yeni sürüm varsa indirmeyi arka planda başlatır ve hemen
+/// döner; arayüz `update_status` ile ilerlemeyi izler.
+#[tauri::command]
+async fn update_check() -> Result<serde_json::Value, String> {
+    let release = match update::check_latest() {
+        Ok(Some(release)) => release,
+        Ok(None) => {
+            update::state::clear_available();
+            return Ok(serde_json::json!(update::snapshot()));
+        }
+        Err(error) => {
+            update::state::set_error(&error);
+            return Err(error);
+        }
+    };
+
+    let planned = update::download::setup_path(&release.version);
+    update::state::set_latest(&release.version, &planned.to_string_lossy(), release.size);
+    update::state::set_downloading(true);
+
+    tauri::async_runtime::spawn_blocking(move || match update::download_release(&release) {
+        Ok(path) => update::state::set_ready(&path.to_string_lossy(), release.size),
+        Err(error) => update::state::set_error(&error),
+    });
+
+    Ok(serde_json::json!(update::snapshot()))
+}
+
+/// Sıra sabittir ve bozulmaz: sürücü sökülür, motor durur, sonra kurulum.
+/// Sürücü takılıyken dosya değiştirmek veri kaybı riskidir.
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let state = update::snapshot();
+    if !state.ready || state.setup.is_empty() {
+        return Err("Kurulum paketi hazır değil".into());
+    }
+    let setup = std::path::PathBuf::from(&state.setup);
+    if !setup.exists() {
+        return Err("Kurulum paketi bulunamadı; yeniden indirilmeli".into());
+    }
+
+    // 1) Motor kapanır: sürücü sökülür, oturum güvenle bırakılır.
+    if let Some(client) = ipc::GatewayClient::discover() {
+        let _ = client.post("/shutdown", serde_json::json!({ "allowed_yes": true }));
+    }
+
+    // 2) Kısa bekleme: sürücü sökme işlemi bitmeden dosya değiştirilmez.
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+
+    // 3) Betik yazılır ve ayrı süreçte başlatılır; uygulama hemen çıkar.
+    let exe = std::env::current_exe().map_err(|e| format!("Uygulama yolu okunamadı: {}", e))?;
+    let script = update::apply::write_script(&setup, &exe)?;
+    update::apply::run_script(&script)?;
+
+    app.exit(0);
+    Ok(serde_json::json!({ "ok": true }))
+}
+
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -255,13 +322,15 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![clear_failures, 
+        
+.invoke_handler(tauri::generate_handler![clear_failures, 
             status, gateway_state, gateway_start,
             qr_start, qr_check, qr_confirm, phone_start, phone_confirm, password_confirm, logout,
             list_files, upload, download, delete_file, sync_all, local_fingerprint,
             mount, unmount, read_range,
             get_settings, set_settings, backup_settings, restore_settings, cleanup_cache,
             winfsp_status, winfsp_install, drive_status, set_autostart, open_folder,
+            update_status, update_check, update_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

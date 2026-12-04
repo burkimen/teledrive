@@ -126,9 +126,6 @@ export default function OverviewView(props) {
                   note={t("stat.cacheNote", { count: settings.cache_file_count, time: lastSync })}/>
         <StatCard label={t("stat.drive")} value={drives.length ? drives.join(", ") : t("stat.driveNone")}
                   valueClass={drives.length ? "green" : "dim"} note={t("stat.driveNote")}/>
-        <StatCard label={t("stat.localDir")} value={engine.localDir} valueClass="mono"
-                  note={t("stat.localDirNote")} title={engine.localDir}/>
-        <StatCard label={t("stat.engine")} value="Rust · grammers" valueClass="dim" note={t("stat.engineNote")}/>
       </div>
 
       <div className="note ok">

@@ -265,5 +265,26 @@
   "dur.hour": "{n} sa",
   "gateway": {
     "startTimeout": "Motor 25 saniye içinde açılmadı. Programı kapatıp yeniden açmayı dene."
-  }
+  },
+  "tabs.about": "Hakkında",
+  "about.title": "Hakkında",
+  "about.check": "Güncellemeyi kontrol et",
+  "about.install": "Yeniden başlat ve kur",
+  "about.installNote": "Kurulum sırasında sürücü güvenle sökülür, açık dosya kaybı olmaz. Uygulama kendini kapatıp yeni sürümle açılır.",
+  "about.upToDate": "En son sürümü kullanıyorsun",
+  "about.available": "{version} indiriliyor",
+  "about.ready": "{version} hazır — kurulmayı bekliyor",
+  "about.downloading": "İndiriliyor · %{pct}",
+  "about.owner": "Geliştirici",
+  "about.repo": "Depo",
+  "about.licence": "Lisans",
+  "about.releases": "Sürümler",
+  "about.openReleases": "Tüm sürümleri gör",
+  "about.issues": "Sorun bildir",
+  "about.reportIssue": "GitHub'da bildir",
+  "about.stack": "Teknoloji",
+  "about.note": "TeleDrive açık kaynaklıdır. Dosyaların Telegram sunucularında kalır; bu uygulama yalnızca kendi hesabınla çalışır.",
+  "pill.ready": "v{version} hazır",
+  "pill.downloading": "Güncelleme · %{pct}",
+  "pill.install": "Kur"
 }

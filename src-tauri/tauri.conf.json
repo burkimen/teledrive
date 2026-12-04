@@ -1,6 +1,6 @@
 {
   "productName": "TeleDrive",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "identifier": "com.burkimen.teledrive",
   "build": {
     "beforeBuildCommand": "npm run build",
@@ -33,7 +33,7 @@
     "longDescription": "Use unlimited Telegram storage as a real drive letter on Windows.",
     "windows": {
       "nsis": {
-        "installMode": "perMachine",
+        "installMode": "currentUser",
         "languages": [
           "Turkish",
           "English"

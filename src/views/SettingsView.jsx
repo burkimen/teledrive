@@ -1,21 +1,29 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import SegmentedTabs from "../components/SegmentedTabs";
 import GeneralPanel from "./settings/GeneralPanel";
 import AccountPanel from "./settings/AccountPanel";
 import DrivePanel from "./settings/DrivePanel";
 import LogsPanel from "./settings/LogsPanel";
+import AboutPanel from "./settings/AboutPanel";
 import { useI18n } from "../i18n";
 
 export default function SettingsView(props) {
   const { t } = useI18n();
-  const [tab, setTab] = useState("general");
+  const [tab, setTab] = useState(props.startTab || "general");
+
+  // Kenar çubuğundaki güncelleme rozeti "Hakkında"ya yönlendirir.
+  useEffect(() => {
+    if (props.startTab) setTab(props.startTab);
+  }, [props.startTab]);
   const authorized = props.engine.authorized;
+  const version = props.update?.current || "";
 
   const tabs = [
     { id: "general", icon: "settings", label: t("tabs.general") },
     { id: "account", icon: "user", label: t("tabs.account") },
     { id: "drive", icon: "drive", label: t("tabs.drive") },
     { id: "logs", icon: "terminal", label: t("tabs.logs") },
+    { id: "about", icon: "info", label: t("tabs.about") },
   ];
 
   return (
@@ -37,6 +45,11 @@ export default function SettingsView(props) {
       )}
 
       {tab === "logs" && <LogsPanel status={props.engine.status}/>}
+
+      {tab === "about" && (
+        <AboutPanel version={version} update={props.update || {}} updateBusy={props.updateBusy}
+                    onCheck={props.onCheckUpdate} onInstall={props.onInstallUpdate}/>
+      )}
     </>
   );
 }

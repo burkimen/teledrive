@@ -265,5 +265,26 @@
   "dur.hour": "{n}h",
   "gateway": {
     "startTimeout": "The engine did not start within 25 seconds. Try closing and reopening the app."
-  }
+  },
+  "tabs.about": "About",
+  "about.title": "About",
+  "about.check": "Check for updates",
+  "about.install": "Restart and install",
+  "about.installNote": "The drive is unmounted safely before installing, so no open file is lost. The app closes itself and reopens on the new version.",
+  "about.upToDate": "You are on the latest version",
+  "about.available": "Downloading {version}",
+  "about.ready": "{version} is ready to install",
+  "about.downloading": "Downloading · {pct}%",
+  "about.owner": "Developer",
+  "about.repo": "Repository",
+  "about.licence": "Licence",
+  "about.releases": "Releases",
+  "about.openReleases": "See all releases",
+  "about.issues": "Report an issue",
+  "about.reportIssue": "Report on GitHub",
+  "about.stack": "Stack",
+  "about.note": "TeleDrive is open source. Your files remain on Telegram servers; this app only ever touches your own account.",
+  "pill.ready": "v{version} ready",
+  "pill.downloading": "Update · {pct}%",
+  "pill.install": "Install"
 }

@@ -2,7 +2,7 @@ import React from "react";
 import Icon from "./Icon";
 import { useI18n } from "../i18n";
 
-export default function Sidebar({ tab, onTab, authorized, authError }) {
+export default function Sidebar({ tab, onTab, authorized, authError, version }) {
   const { t } = useI18n();
   const items = [
     { id: "overview", icon: "overview", label: t("nav.overview") },
@@ -18,7 +18,7 @@ export default function Sidebar({ tab, onTab, authorized, authError }) {
         <div className="brand-mark"><img src="./logo.png" alt="" width="26" height="26"/></div>
         <div className="brand-text">
           <strong>{t("app.name")}</strong>
-          <span>{t("app.edition")}</span>
+          <span className="brand-version">{version ? `v${version}` : ""}</span>
         </div>
       </div>
 

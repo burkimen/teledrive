@@ -20,6 +20,7 @@ fn now_unix() -> u64 {
 /// never misses a field.
 pub fn status_payload(engine: &crate::engine::Engine, auth_check: &str) -> Value {
     json!({
+        "identity": crate::engine::credentials::source(),
         "auth_check": auth_check,
         "authorized": auth_check == "authorized",
         "password_hint": engine.password_hint.clone(),

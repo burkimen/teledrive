@@ -293,5 +293,6 @@
   "gateway.startingUpHint": "Sürücü birkaç saniye içinde bağlanacak. Bir şey yapmana gerek yok.",
   "sync.starting": "Hazırlanıyor",
   "sync.startingHint": "Motor açılıyor, sürücü birkaç saniye içinde bağlanacak.",
-  "drive.noneMounted": "Bağlı sürücü yok"
+  "drive.noneMounted": "Bağlı sürücü yok",
+  "about.identity": "Telegram kimliği"
 }

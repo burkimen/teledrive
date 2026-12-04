@@ -47,6 +47,7 @@ export default function SettingsView(props) {
 
       {tab === "about" && (
         <AboutPanel update={props.update || {}} updateBusy={props.updateBusy}
+                    identity={(props.engine.status || {}).identity}
                     onCheck={props.onCheckUpdate} onInstall={props.onInstallUpdate}/>
       )}
     </>

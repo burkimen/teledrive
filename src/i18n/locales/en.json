@@ -293,5 +293,6 @@
   "gateway.startingUpHint": "The drive will mount in a few seconds. Nothing to do.",
   "sync.starting": "Starting",
   "sync.startingHint": "The engine is coming up; the drive will mount in a few seconds.",
-  "drive.noneMounted": "No drive mounted"
+  "drive.noneMounted": "No drive mounted",
+  "about.identity": "Telegram identity"
 }

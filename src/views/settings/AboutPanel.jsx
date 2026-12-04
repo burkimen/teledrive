@@ -9,7 +9,7 @@ import { formatBytes } from "../../format/bytes";
  * Güncelleme akışı buradan elle de yürütülebilir; kenar çubuğundaki küçük
  * gösterge aynı durumu okur.
  */
-export default function AboutPanel({ update, updateBusy, onCheck, onInstall }) {
+export default function AboutPanel({ update, updateBusy, onCheck, onInstall, identity }) {
   const { t } = useI18n();
   // Sürümün tek kaynağı motor: `update_status`. Kopya bir sabit tutulmaz.
   const version = update.current || "";
@@ -91,6 +91,10 @@ export default function AboutPanel({ update, updateBusy, onCheck, onInstall }) {
         <div className="about-cell">
           <span className="about-label">{t("about.issues")}</span>
           <a href={PROJECT.issuesUrl} target="_blank" rel="noreferrer">{t("about.reportIssue")}</a>
+        </div>
+        <div className="about-cell">
+          <span className="about-label">{t("about.identity")}</span>
+          <span className="mono">{identity || "—"}</span>
         </div>
         <div className="about-cell">
           <span className="about-label">{t("about.stack")}</span>

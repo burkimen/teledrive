@@ -114,7 +114,11 @@ pub async fn delete_file(State(state): State<SharedState>, Json(body): Json<Valu
 
 pub async fn sync_all(State(state): State<SharedState>, Json(_body): Json<Value>) -> Json<Value> {
     let mut engine = state.engine.lock().await;
-    match engine.sync().await {
+    let result = engine.sync().await;
+    // Hata da olsa ilerleme şeridi kapanmalı: yarım kalan tur, arayüzde
+    // sonsuz "Aktarım sürüyor" olarak asılı kalmasın.
+    engine.progress.finish();
+    match result {
         Ok((uploaded, downloaded)) => Json(json!({
             "ok": true,
             "uploaded": uploaded,

@@ -310,6 +310,24 @@ impl TransferProgress {
         *self.active.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
     }
 
+    /// Tur bitti: sayaçları sıfırla, aktif dosyayı temizle.
+    ///
+    /// Bu çağrı olmadan arayüz "Aktarım sürüyor" şeridini %100'de bırakır:
+    /// iş bitmiş olsa da toplam sıfırdan büyük kaldığı için şerit açık kalır.
+    pub fn finish(&self) {
+        self.files_done.store(0, Ordering::SeqCst);
+        self.files_total.store(0, Ordering::SeqCst);
+        self.bytes_done.store(0, Ordering::SeqCst);
+        self.bytes_total.store(0, Ordering::SeqCst);
+        self.started_at.store(0, Ordering::SeqCst);
+        *self.active.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
+    }
+
+    /// Gerçek boyut sonradan öğrenildiğinde toplamı düzeltir.
+    pub fn set_bytes_total(&self, bytes: u64) {
+        self.bytes_total.store(bytes, Ordering::SeqCst);
+    }
+
     pub fn set_active(&self, name: &str) {
         *self.active.lock().unwrap_or_else(|e| e.into_inner()) = name.to_string();
     }
@@ -554,5 +572,19 @@ mod tests {
         }
         assert_eq!(p.file_percent(), 100);
         assert_eq!(p.byte_percent(), 100);
+    }
+    #[test]
+    fn finished_transfer_leaves_nothing_in_flight() {
+        let p = TransferProgress::new();
+        p.reset(1, 100);
+        p.set_active("a.txt");
+        p.add_file();
+        p.add_bytes(100);
+        assert_eq!(p.as_json()["files_total"], 1);
+        p.finish();
+        let after = p.as_json();
+        assert_eq!(after["files_total"], 0, "tur bittiğinde dosya toplamı sıfırlanmalı");
+        assert_eq!(after["bytes_total"], 0, "bayt toplamı sıfırlanmalı");
+        assert_eq!(after["active"], "", "aktif dosya adı temizlenmeli");
     }
 }

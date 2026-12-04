@@ -63,6 +63,7 @@ impl Engine {
         }
         self.progress.add_file();
         self.progress.add_bytes(size);
+        self.progress.finish();
         self.log(format!("Yüklendi: {}", name));
         Ok(name)
     }
@@ -85,7 +86,12 @@ impl Engine {
         let name = vt::normalize_rel(&name).ok_or("Uzak dosya yolu güvenli değil")?;
         let target = vt::safe_relative_target(&self.local_dir, &name)
             .ok_or("İndirme hedefi kök dizinin dışında")?;
-        self.progress.reset(1, 1);
+        // Toplam bayt mesajdan biliniyor; bilinmiyorsa indirme bitince
+        // gerçek boyutla düzeltilir. `reset(1, 1)` yüzünden bayt yüzdesi
+        // hep sıfır görünüyordu.
+        let expected = msg.media().and_then(|media| raw_media_info(&media))
+            .map(|(_, size)| size.max(0) as u64).unwrap_or(0);
+        self.progress.reset(1, expected);
         self.progress.set_active(&name);
         // grammers dosyayi File::create ile truncate eder; ag koparsa yarim
         // dosya "tam" sanilir ve sonraki sync onu atlar. Once gizli gecici
@@ -101,7 +107,11 @@ impl Engine {
             }
             finalize_download(&tmp, &target)?;
         } else { discard_tmp(&tmp); return Err("Mesajda dosya yok".into()); }
+        let written = std::fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
+        self.progress.set_bytes_total(written);
+        self.progress.add_bytes(written);
         self.progress.add_file();
+        self.progress.finish();
         self.record_synced(&name);
         self.log(format!("İndirildi: {}", name));
         Ok(target.to_string_lossy().to_string())

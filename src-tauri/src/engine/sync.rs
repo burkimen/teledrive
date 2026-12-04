@@ -261,6 +261,9 @@ impl Engine {
                                     downloaded += 1;
                                     if let Ok(md) = std::fs::metadata(&target) {
                                         uploaded_names.insert(name.clone(), SyncEntry { size: md.len(), mtime_ms: file_mtime_ms(&target) });
+                                        // Boyut mesajdan okunamadıysa (0) bayt yüzdesi
+                                        // hep "0%" kalıyordu; gerçek boyutla düzelt.
+                                        if expected == 0 { self.progress.set_bytes_total(md.len()); }
                                         self.progress.add_bytes(md.len());
                                     }
                                     self.progress.add_file();
@@ -359,6 +362,9 @@ impl Engine {
             None => String::new(),
         };
         self.log(format!("Senkronizasyon bitti: {} yüklendi ({} değişen), {} indirildi, {} önbellek dosyası temizlendi{}", uploaded, changed, downloaded, removed, note));
+        // Tur bitti: ilerleme şeridi kapanmalı. Burada sıfırlanmazsa arayüz
+        // %100'de "Aktarım sürüyor" yazısını sonsuza kadar gösterir.
+        self.progress.finish();
         Ok((uploaded, downloaded))
     }
 

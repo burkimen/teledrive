@@ -286,5 +286,11 @@
   "about.note": "TeleDrive açık kaynaklıdır. Dosyaların Telegram sunucularında kalır; bu uygulama yalnızca kendi hesabınla çalışır.",
   "pill.ready": "v{version} hazır",
   "pill.downloading": "Güncelleme · %{pct}",
-  "pill.install": "Kur"
+  "pill.install": "Kur",
+  "about.checking": "Kontrol ediliyor…",
+  "about.checkedAt": "Son kontrol: {time}",
+  "gateway.startingUp": "Motor başlıyor",
+  "gateway.startingUpHint": "Sürücü birkaç saniye içinde bağlanacak. Bir şey yapmana gerek yok.",
+  "sync.starting": "Hazırlanıyor",
+  "sync.startingHint": "Motor açılıyor, sürücü birkaç saniye içinde bağlanacak."
 }

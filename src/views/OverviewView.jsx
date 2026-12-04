@@ -23,7 +23,7 @@ const DEBOUNCE_SECONDS = 6;
 
 export default function OverviewView(props) {
   const { t } = useI18n();
-  const { engine, auth, syncBusy, onSync, onClearFailures } = props;
+  const { engine, auth, syncBusy, onSync, onClearFailures, booting } = props;
   const { status, files, settings, drives, authorized, needsPassword, winfsp } = engine;
 
   // Sürücü artık WinFsp gerektirmiyor; bağlı bir harf yeterli.
@@ -34,8 +34,21 @@ export default function OverviewView(props) {
     ? new Date(status.last_sync * 1000).toLocaleTimeString()
     : t("stat.cacheNever");
 
-  if (!setupComplete) {
+  // Motor henüz açılırken kurulum ekranı göstermek yanlış: sürücü listesi
+  // boş olduğu için "WinFsp kurulu değil" gibi görünüyordu.
+  if (!setupComplete && !booting) {
     return <SetupFlow {...props}/>;
+  }
+  if (!setupComplete) {
+    return (
+      <section className="card">
+        <div className="transfer">
+          <div className="transfer-top"><strong>{t("sync.starting")}</strong></div>
+          <div className="track"><i style={{ width: "35%" }}/></div>
+          <div className="hint-text">{t("sync.startingHint")}</div>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -44,7 +57,7 @@ export default function OverviewView(props) {
         ? <PasswordPanel auth={auth} hint={status.password_hint}/>
         : <AuthPanel auth={auth} authorized={authorized} onSync={onSync} syncBusy={syncBusy}/>}
 
-      {status.last_sync_error && (
+      {!booting && status.last_sync_error && (
         <div className="note err">
           <Icon name="alert" size={18}/>
           <div className="note-body">

@@ -16,7 +16,6 @@ export default function SettingsView(props) {
     if (props.startTab) setTab(props.startTab);
   }, [props.startTab]);
   const authorized = props.engine.authorized;
-  const version = props.update?.current || "";
 
   const tabs = [
     { id: "general", icon: "settings", label: t("tabs.general") },
@@ -47,7 +46,7 @@ export default function SettingsView(props) {
       {tab === "logs" && <LogsPanel status={props.engine.status}/>}
 
       {tab === "about" && (
-        <AboutPanel version={version} update={props.update || {}} updateBusy={props.updateBusy}
+        <AboutPanel update={props.update || {}} updateBusy={props.updateBusy}
                     onCheck={props.onCheckUpdate} onInstall={props.onInstallUpdate}/>
       )}
     </>

@@ -16,6 +16,9 @@ export function useGateway() {
   const [state, setState] = useState({ running: false, port: 0, label: "stopped" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Motor açılışta ~14 sn sürebiliyor; o arada kırmızı hata göstermek
+  // yanlış alarm: kullanıcı bozuldu sanıyor. Bu bayrak "başlıyor" der.
+  const [booting, setBooting] = useState(true);
   const wasRunning = useRef(false);
   const autoTries = useRef(0);
 
@@ -43,14 +46,16 @@ export function useGateway() {
 
   useEffect(() => {
     refresh();
+    const boot = setTimeout(() => setBooting(false), 20000);
     const timer = setInterval(refresh, POLL_MS);
-    return () => clearInterval(timer);
+    return () => { clearTimeout(boot); clearInterval(timer); };
   }, [refresh]);
 
   // Watchdog: if the engine was alive and stops answering, bring it back.
   // Three attempts with a widening gap, then leave it to the user.
   useEffect(() => {
     if (state.running) {
+      setBooting(false);
       wasRunning.current = true;
       autoTries.current = 0;
       return undefined;
@@ -62,5 +67,5 @@ export function useGateway() {
     return () => clearTimeout(timer);
   }, [state.running, busy, start]);
 
-  return { gateway: state, gatewayBusy: busy, gatewayError: error, startGateway: start, refreshGateway: refresh };
+  return { gateway: state, gatewayBusy: busy, gatewayError: error, gatewayBooting: booting, startGateway: start, refreshGateway: refresh };
 }

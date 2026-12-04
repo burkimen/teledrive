@@ -6,9 +6,22 @@ import { useI18n } from "../i18n";
  * Shown above everything while the engine is not answering. Without it the
  * shell looks alive but silently cannot sync or mount anything.
  */
-export default function GatewayBanner({ gateway, busy, error, onStart }) {
+export default function GatewayBanner({ gateway, busy, error, booting, onStart }) {
   const { t } = useI18n();
   if (gateway.running) return null;
+
+  // Açılış sırasında motor henüz gelmediyse uyarı değil, bilgi gösterilir.
+  if (booting) {
+    return (
+      <div className="gateway-banner calm">
+        <div className="gateway-ico"><Icon name="refresh" size={18}/></div>
+        <div className="gateway-body">
+          <strong>{t("gateway.startingUp")}</strong>
+          <span>{t("gateway.startingUpHint")}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="gateway-banner">

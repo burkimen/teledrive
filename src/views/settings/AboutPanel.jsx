@@ -9,12 +9,15 @@ import { formatBytes } from "../../format/bytes";
  * Güncelleme akışı buradan elle de yürütülebilir; kenar çubuğundaki küçük
  * gösterge aynı durumu okur.
  */
-export default function AboutPanel({ version, update, updateBusy, onCheck, onInstall }) {
+export default function AboutPanel({ update, updateBusy, onCheck, onInstall }) {
   const { t } = useI18n();
+  // Sürümün tek kaynağı motor: `update_status`. Kopya bir sabit tutulmaz.
+  const version = update.current || "";
   const ready = update.ready;
   const hasNew = Boolean(update.latest);
 
   const status = () => {
+    if (updateBusy) return t("about.checking");
     if (update.downloading) {
       const pct = update.total ? Math.round((update.progress / update.total) * 100) : 0;
       return t("about.downloading", { pct });
@@ -47,8 +50,8 @@ export default function AboutPanel({ version, update, updateBusy, onCheck, onIns
           )}
         </div>
         <div className="row">
-          <button className="btn ghost" onClick={onCheck} disabled={updateBusy || update.downloading}>
-            <Icon name="refresh" size={15}/> {t("about.check")}
+          <button className={"btn ghost" + (updateBusy ? " is-spinning" : "")} onClick={onCheck} disabled={updateBusy || update.downloading}>
+            <Icon name="refresh" size={15}/> {updateBusy ? t("about.checking") : t("about.check")}
           </button>
           {ready && (
             <button className="btn primary" onClick={onInstall}>
@@ -59,6 +62,12 @@ export default function AboutPanel({ version, update, updateBusy, onCheck, onIns
       </div>
 
       {ready && <p className="hint-text">{t("about.installNote")}</p>}
+
+      {update.checked_at > 0 && !update.error && (
+        <p className="hint-text dim">
+          {t("about.checkedAt", { time: new Date(update.checked_at * 1000).toLocaleTimeString() })}
+        </p>
+      )}
 
       <div className="about-grid">
         <div className="about-cell">

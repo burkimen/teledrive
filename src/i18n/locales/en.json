@@ -286,5 +286,11 @@
   "about.note": "TeleDrive is open source. Your files remain on Telegram servers; this app only ever touches your own account.",
   "pill.ready": "v{version} ready",
   "pill.downloading": "Update · {pct}%",
-  "pill.install": "Install"
+  "pill.install": "Install",
+  "about.checking": "Checking…",
+  "about.checkedAt": "Last checked: {time}",
+  "gateway.startingUp": "Engine starting",
+  "gateway.startingUpHint": "The drive will mount in a few seconds. Nothing to do.",
+  "sync.starting": "Starting",
+  "sync.startingHint": "The engine is coming up; the drive will mount in a few seconds."
 }

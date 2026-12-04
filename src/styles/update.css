@@ -91,3 +91,11 @@
   text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .about-cell a:hover { color: var(--accent); text-decoration: underline; }
+
+/* Kontrol sürerken ikon döner: tıklamanın işlediği görünsün. */
+.is-spinning svg { animation: update-spin 900ms linear infinite; }
+@keyframes update-spin { to { transform: rotate(360deg); } }
+
+/* Açılışta "başlıyor" bandı: hata kırmızısı yerine sakin vurgu. */
+.gateway-banner.calm { border-color: var(--line); background: var(--surface-2); }
+.gateway-banner.calm .gateway-ico { color: var(--accent); }

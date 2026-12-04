@@ -7,7 +7,7 @@ export const PROJECT = {
   tagline: "Telegram altyapılı kişisel bulut depolama",
   repo: "burkimen/teledrive",
   repoUrl: "https://github.com/burkimen/teledrive",
-  owner: "Burak Kılıç",
+  owner: "Burak Sağlık",
   ownerHandle: "@burkimen",
   ownerUrl: "https://github.com/burkimen",
   licence: "MIT",

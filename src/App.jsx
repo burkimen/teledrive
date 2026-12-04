@@ -21,7 +21,7 @@ const EMPTY_ARRAY = [];
 export default function App() {
   const { t } = useI18n();
   const engine = useEngine();
-  const { gateway, gatewayBusy, gatewayError, startGateway } = useGateway();
+  const { gateway, gatewayBusy, gatewayError, gatewayBooting, startGateway } = useGateway();
   const { update, updateBusy, checkUpdate, installUpdate } = useUpdate();
   const [settingsTab, setSettingsTab] = useState("general");
   const [tab, setTab] = useState("overview");
@@ -197,9 +197,11 @@ export default function App() {
           action={null}
         />
 
-        <GatewayBanner gateway={gateway} busy={gatewayBusy} error={gatewayError} onStart={startGateway}/>
+        <GatewayBanner gateway={gateway} busy={gatewayBusy} error={gatewayError} booting={gatewayBooting} onStart={startGateway}/>
 
-        <Toast message={engine.message}/>
+        {/* Açılışta motor henüz yokken gelen bağlantı hataları kullanıcıya
+            gösterilmez: birkaç saniye sonra kendiliğinden düzeliyor. */}
+        <Toast message={gatewayBooting ? null : engine.message}/>
 
         <UpdatePill update={update} onInstall={installUpdate}
                     onOpenAbout={() => { setSettingsTab("about"); setTab("settings"); }}/>
@@ -209,7 +211,8 @@ export default function App() {
                         onSync={manualSync} onClearFailures={engine.clearFailures}
                         letter={letter} setLetter={setLetter}
                         onMount={mountDrive} onInstall={installWinfsp}
-                        onRecheck={engine.loadWinfsp} busy={busy === "mount" || busy === "winfsp"}/>
+                        onRecheck={engine.loadWinfsp} busy={busy === "mount" || busy === "winfsp"}
+                         booting={gatewayBooting}/>
         )}
 
         {tab === "files" && (
@@ -227,7 +230,9 @@ export default function App() {
             onBackup={backupSettings} onRestore={restoreSettings}
             onSetAutostart={toggleAutostart}
             gateway={gateway} gatewayBusy={gatewayBusy} gatewayError={gatewayError}
-            onStartGateway={startGateway}
+            onStartGateway={startGateway} startTab={settingsTab}
+            update={update} updateBusy={updateBusy}
+            onCheckUpdate={checkUpdate} onInstallUpdate={installUpdate}
           />
         )}
 

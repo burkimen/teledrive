@@ -85,6 +85,11 @@ async fn require_token(State(token): State<String>, headers: HeaderMap, request:
 pub async fn serve(port: u16, token: String) -> Result<(), String> {
     let state: SharedState = Arc::new(GatewayState { engine: Mutex::new(Engine::new()), drive: std::sync::Mutex::new(None) });
 
+    {
+        let mut engine = state.engine.lock().await;
+        engine.log(format!("Telegram kimliği: {}", crate::engine::credentials::source()));
+    }
+
     // QR yoklaması motorun kendi içinde döner: arayüzün zamanlayıcısına
     // bağlı kalmaz, ekran kapansa da onay yakalanır.
     {

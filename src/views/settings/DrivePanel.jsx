@@ -10,6 +10,9 @@ export default function DrivePanel({ engine, letter, setLetter, onMount, onUnmou
   const ready = Boolean(winfsp.ready);
   const details = winfsp.details || {};
   const mark = (value) => (value ? "✓" : "✗");
+  // Bağlıyken "bağla" düğmesi tıklanabilir kalmamalı: aynı harfe ikinci kez
+  // bağlanma denemesi kafa karıştırıyor ve gereksiz.
+  const mounted = drives.length > 0;
 
   return (
     <div className="stack">
@@ -48,7 +51,9 @@ export default function DrivePanel({ engine, letter, setLetter, onMount, onUnmou
           <div>
             <h2>{t("drive.configTitle")}</h2>
             <div className="sub">
-              {t("drive.mountedList", { list: drives.length ? drives.join(", ") : t("drive.none") })}
+              {mounted
+                ? t("drive.mountedList", { list: drives.join(", ") })
+                : t("drive.noneMounted")}
             </div>
           </div>
         </div>
@@ -63,7 +68,8 @@ export default function DrivePanel({ engine, letter, setLetter, onMount, onUnmou
         <div className="grid-2">
           <div className="field">
             <label>{t("drive.letter")}</label>
-            <select value={letter} onChange={(event) => setLetter(event.target.value)}>
+            <select value={letter} disabled={mounted}
+                    onChange={(event) => setLetter(event.target.value)}>
               {LETTERS.map((value) => <option key={value} value={value}>{value}:</option>)}
             </select>
             <small>{t("drive.letterHint")}</small>
@@ -79,10 +85,10 @@ export default function DrivePanel({ engine, letter, setLetter, onMount, onUnmou
         </div>
 
         <div className="row">
-          <button className="btn primary" onClick={onMount} disabled={busy || !ready}>
-            <Icon name="link" size={16}/> {t("drive.mount")}
+          <button className="btn primary" onClick={onMount} disabled={busy || !ready || mounted}>
+            <Icon name="link" size={16}/> {mounted ? t("drive.mounted") : t("drive.mount")}
           </button>
-          <button className="btn danger" onClick={onUnmount} disabled={busy || !ready}>
+          <button className="btn danger" onClick={onUnmount} disabled={busy || !ready || !mounted}>
             <Icon name="logout" size={16}/> {t("drive.unmount")}
           </button>
         </div>

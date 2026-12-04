@@ -120,7 +120,7 @@
   "drive.mount": "Mount drive",
   "drive.unmount": "Unmount",
   "drive.note": "Mounting creates a real WinFsp drive. Files above 2 GB are split automatically. Close any open file or folder window on the drive before unmounting.",
-  "drive.mounted": "Drive {letter}: mounted.",
+  "drive.mounted": "Drive mounted",
   "drive.unmounted": "Drive {letter}: unmounted.",
   "drive.installed": "WinFsp installation verified.",
   "account.title": "Account",
@@ -292,5 +292,6 @@
   "gateway.startingUp": "Engine starting",
   "gateway.startingUpHint": "The drive will mount in a few seconds. Nothing to do.",
   "sync.starting": "Starting",
-  "sync.startingHint": "The engine is coming up; the drive will mount in a few seconds."
+  "sync.startingHint": "The engine is coming up; the drive will mount in a few seconds.",
+  "drive.noneMounted": "No drive mounted"
 }

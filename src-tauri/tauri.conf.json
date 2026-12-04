@@ -1,6 +1,6 @@
 {
   "productName": "TeleDrive",
-  "version": "3.8.5",
+  "version": "3.8.7",
   "identifier": "com.burkimen.teledrive",
   "build": {
     "beforeBuildCommand": "npm run build",

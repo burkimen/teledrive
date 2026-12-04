@@ -31,3 +31,6 @@ tests/native-stderr.txt
 
 # Round-by-round measurement logs stay local
 tests/*.txt
+
+# Yerel Telegram uygulama kimliği (asla depoya girmez)
+api.json

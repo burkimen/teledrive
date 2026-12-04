@@ -120,7 +120,7 @@
   "drive.mount": "Sürücüyü bağla",
   "drive.unmount": "Kaldır",
   "drive.note": "Bağlama gerçek WinFsp sürücüsü oluşturur. 2 GB üzeri dosyalar otomatik parçalanır. Kaldırmadan önce sürücüde açık dosya/klasör penceresi bırakmayın.",
-  "drive.mounted": "{letter}: sürücüsü bağlandı.",
+  "drive.mounted": "Sürücü bağlı",
   "drive.unmounted": "{letter}: sürücüsü kaldırıldı.",
   "drive.installed": "WinFsp kurulumu doğrulandı.",
   "account.title": "Hesap",
@@ -292,5 +292,6 @@
   "gateway.startingUp": "Motor başlıyor",
   "gateway.startingUpHint": "Sürücü birkaç saniye içinde bağlanacak. Bir şey yapmana gerek yok.",
   "sync.starting": "Hazırlanıyor",
-  "sync.startingHint": "Motor açılıyor, sürücü birkaç saniye içinde bağlanacak."
+  "sync.startingHint": "Motor açılıyor, sürücü birkaç saniye içinde bağlanacak.",
+  "drive.noneMounted": "Bağlı sürücü yok"
 }

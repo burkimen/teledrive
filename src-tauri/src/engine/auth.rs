@@ -69,8 +69,8 @@ impl Engine {
     async fn export_login_token(&self) -> Result<tl::enums::auth::LoginToken, String> {
         let client = self.client.as_ref().ok_or("İstemci hazır değil")?;
         client.invoke(&ExportLoginToken {
-            api_id: 2040,
-            api_hash: "b18441a1ff607e10a989891a5462e627".into(),
+            api_id: super::credentials::api_id(),
+            api_hash: super::credentials::api_hash(),
             except_ids: vec![],
         }).await.map_err(|e| format!("QR token alınamadı: {}", e))
     }
@@ -271,7 +271,7 @@ impl Engine {
             self.status = "authorized".into();
             return Ok(());
         }
-        let token = client.request_login_code(&phone, "b18441a1ff607e10a989891a5462e627")
+        let token = client.request_login_code(&phone, &super::credentials::api_hash())
             .await.map_err(|e| format!("Kod gonderilemedi: {}", e))?;
         self.phone_token = Some(token);
         self.status = "waiting_code".into();

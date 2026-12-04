@@ -13,6 +13,7 @@ use grammers_tl_types as tl;
 use tl::{Serializable, Identifiable, RemoteCall};
 
 mod auth;
+pub mod credentials;
 mod qr_diag;
 mod cache;
 mod core;

@@ -33,13 +33,17 @@ impl Engine {
     pub fn cache_usage(&self) -> (u64, usize) {
         let mut total = 0u64;
         let mut count = 0usize;
-        if let Ok(entries) = std::fs::read_dir(&self.local_dir) {
-            for e in entries.flatten() {
-                if let Ok(md) = e.metadata() {
-                    if md.is_file() && !e.file_name().to_string_lossy().starts_with('.') {
-                        total += md.len();
-                        count += 1;
-                    }
+        // Alt klasörler de sayılır; yoksa 10 GB sınırı hiç uygulanmıyordu.
+        let mut stack = vec![self.local_dir.clone()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') { continue; }
+                let path = entry.path();
+                if path.is_dir() { stack.push(path); continue; }
+                if let Ok(md) = entry.metadata() {
+                    if md.is_file() { total += md.len(); count += 1; }
                 }
             }
         }

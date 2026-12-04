@@ -21,17 +21,29 @@ pub(crate) fn cleanup_candidates(local_dir: &Path) -> Vec<(std::time::SystemTime
     let raw = std::fs::read_to_string(local_dir.join(".teledrive_index.json")).unwrap_or_default();
     let uploaded = super::support::parse_manifest(&raw, local_dir);
     let mut items = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(local_dir) {
+    // Alt klasörler de taranır: aksi halde sınıra yalnız kökteki dosyalar
+    // sayılıyor ve klasör içindekiler hiç temizlenmiyordu.
+    fn walk(root: &Path, current: &Path, uploaded: &std::collections::HashMap<String, super::support::SyncEntry>, items: &mut Vec<(std::time::SystemTime, PathBuf, u64)>) {
+        let Ok(entries) = std::fs::read_dir(current) else { return };
         for entry in entries.flatten() {
+            let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || !uploaded.contains_key(&name) { continue; }
+            if name.starts_with('.') { continue; }
+            if path.is_dir() {
+                walk(root, &path, uploaded, items);
+                continue;
+            }
+            let Ok(relative) = path.strip_prefix(root) else { continue };
+            let key = relative.to_string_lossy().replace('\\', "/");
+            if !uploaded.contains_key(&key) { continue; }
             if let Ok(metadata) = entry.metadata() {
                 if let Ok(modified) = metadata.modified() {
-                    if metadata.is_file() { items.push((modified, entry.path(), metadata.len())); }
+                    if metadata.is_file() { items.push((modified, path, metadata.len())); }
                 }
             }
         }
     }
+    walk(local_dir, local_dir, &uploaded, &mut items);
     items
 }
 

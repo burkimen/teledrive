@@ -15,6 +15,16 @@ pub async fn qr_start(State(state): State<SharedState>) -> Json<Value> {
     match engine.qr_start().await { Ok(value) => ok(Value::String(value)), Err(error) => fail(error) }
 }
 
+pub async fn sessions(State(state): State<SharedState>) -> Json<Value> {
+    let mut engine = state.engine.lock().await;
+    match engine.sessions().await { Ok(value) => ok(Value::String(value)), Err(error) => fail(error) }
+}
+
+pub async fn qr_current(State(state): State<SharedState>) -> Json<Value> {
+    let engine = state.engine.lock().await;
+    ok(Value::String(engine.qr_current()))
+}
+
 pub async fn qr_confirm(State(state): State<SharedState>, Json(body): Json<Value>) -> Json<Value> {
     let generation = body.get("generation").and_then(|value| value.as_u64()).unwrap_or(0);
     let mut engine = state.engine.lock().await;

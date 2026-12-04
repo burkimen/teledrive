@@ -95,6 +95,9 @@ pub async fn serve(port: u16, token: String) -> Result<(), String> {
                 let mut engine = watcher.engine.lock().await;
                 if engine.status == "waiting_scan" && engine.qr_token.is_some() {
                     engine.qr_tick().await;
+                } else if engine.status != "authorized" && engine.qr_token.is_none() {
+                    // Arayüz açılmayı beklesin diye değil: kod her zaman hazır olsun.
+                    if engine.qr_start().await.is_err() { /* ağ hatası: sonraki tur */ }
                 }
             }
         });
@@ -103,6 +106,8 @@ pub async fn serve(port: u16, token: String) -> Result<(), String> {
     let protected = Router::new()
         .route("/status", get(routes_data::status))
         .route("/qr/start", post(routes_auth::qr_start))
+        .route("/qr/current", get(routes_auth::qr_current))
+        .route("/sessions", get(routes_auth::sessions))
         .route("/qr/confirm", post(routes_auth::qr_confirm))
         .route("/phone/start", post(routes_auth::phone_start))
         .route("/phone/confirm", post(routes_auth::phone_confirm))

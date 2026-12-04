@@ -37,6 +37,25 @@ impl Engine {
     }
 
     /// Arayüzün çağırdığı onay denemesi (sesli).
+    /// Elde hazır QR varsa onu döndürür; yeni kod ÜRETMEZ. Arayüz açılışta
+    /// bunu sorar, böylece "Yeni QR üret" düğmesine basmak gerekmez.
+    pub fn qr_current(&self) -> String {
+        match (&self.qr_image, self.qr_expires_at) {
+            (Some(image), Some(expires)) => {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+                let left = expires.saturating_sub(now);
+                if left == 0 || self.status != "waiting_scan" { return String::new(); }
+                serde_json::json!({
+                    "image": image,
+                    "generation": self.qr_generation,
+                    "expires_in": left,
+                }).to_string()
+            }
+            _ => String::new(),
+        }
+    }
+
     pub async fn qr_confirm(&mut self, _generation: u64) -> Result<String, String> {
         self.qr_confirm_inner(false).await
     }
@@ -47,27 +66,38 @@ impl Engine {
         let _ = self.qr_confirm_inner(true).await;
     }
 
-    pub async fn qr_start(&mut self) -> Result<String, String> {
-        self.connect().await?;
-        let client = self.client.as_ref().unwrap();
-        if client.is_authorized().await.map_err(auth_err)? {
-            self.status = "authorized".into();
-            return Ok("already".into());
-        }
-        let resp = client.invoke(&ExportLoginToken {
+    async fn export_login_token(&self) -> Result<tl::enums::auth::LoginToken, String> {
+        let client = self.client.as_ref().ok_or("İstemci hazır değil")?;
+        client.invoke(&ExportLoginToken {
             api_id: 2040,
             api_hash: "b18441a1ff607e10a989891a5462e627".into(),
             except_ids: vec![],
-        }).await.map_err(|e| format!("QR token alınamadı: {}", e))?;
+        }).await.map_err(|e| format!("QR token alınamadı: {}", e))
+    }
+
+    pub async fn qr_start(&mut self) -> Result<String, String> {
+        self.connect().await?;
+        if self.client.as_ref().unwrap().is_authorized().await.map_err(auth_err)? {
+            self.status = "authorized".into();
+            return Ok("already".into());
+        }
+
+        let mut resp = self.export_login_token().await?;
+        // Hesap başka bir veri merkezinde: token yalnız orada geçerli.
+        // Bağlantı o merkeze taşınır, kod orada yeniden üretilir.
+        if let tl::enums::auth::LoginToken::MigrateTo(m) = &resp {
+            let dc = m.dc_id;
+            self.log(format!("QR: hesap DC {} üzerinde, oraya geçiliyor", dc));
+            self.login_dc = Some(dc);
+            self.client = None;
+            self.connect().await?;
+            resp = self.export_login_token().await?;
+        }
+
         let (token, expires) = match resp {
             tl::enums::auth::LoginToken::Token(t) => (t.token, t.expires as u64),
             tl::enums::auth::LoginToken::MigrateTo(m) => {
-                // Hesap başka bir veri merkezinde: token oraya ait. Bu dalı
-                // görünür kılmak şart, çünkü aksi hâlde yanlış DC'ye ithal
-                // edilir ve her deneme AUTH_TOKEN_EXPIRED döner.
-                self.log(format!("QR: MigrateTo dc={}", m.dc_id));
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
-                (m.token, now + 30)
+                return Err(format!("Hesap DC {} üzerinde ama geçiş tamamlanmadı", m.dc_id));
             }
             tl::enums::auth::LoginToken::Success(_) => {
                 self.status = "authorized".into();
@@ -82,6 +112,7 @@ impl Engine {
         }
         let url = format!("tg://login?token={}", base64_url(&token));
         let png = make_qr_png(&url)?;
+        self.qr_image = Some(format!("data:image/png;base64,{}", base64_std(&png)));
         // Telegram aynı token'ı tekrar döndürebilir; o zaman nesli artırma (spam önleme).
         let same = self.qr_token.as_ref().map(|t| t == &token).unwrap_or(false);
         if !same {
@@ -207,6 +238,30 @@ impl Engine {
             self.log("QR henüz onaylanmadı — Telegram'da onayladıktan sonra tekrar deneyin");
         }
         Ok("waiting_scan".into())
+    }
+
+    /// Telegram'ın cihaz listesi: uygulamanın orada nasıl göründüğünü
+    /// tahmin etmek yerine sunucudan okur.
+    pub async fn sessions(&mut self) -> Result<String, String> {
+        self.connect().await?;
+        let client = self.client.as_ref().ok_or("İstemci hazır değil")?;
+        let result = client.invoke(&tl::functions::account::GetAuthorizations {})
+            .await.map_err(|e| format!("Cihaz listesi alınamadı: {}", e))?;
+        let tl::enums::account::Authorizations::Authorizations(list) = result;
+        let mut rows = Vec::new();
+        for auth in list.authorizations {
+            if let tl::enums::Authorization::Authorization(a) = auth {
+                rows.push(serde_json::json!({
+                    "current": a.current,
+                    "device_model": a.device_model,
+                    "platform": a.platform,
+                    "system_version": a.system_version,
+                    "app_name": a.app_name,
+                    "app_version": a.app_version,
+                }));
+            }
+        }
+        Ok(serde_json::json!(rows).to_string())
     }
 
     pub async fn phone_start(&mut self, phone: String) -> Result<(), String> {

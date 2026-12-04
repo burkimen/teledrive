@@ -60,6 +60,17 @@ async fn qr_check() -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn qr_current() -> Result<String, String> {
+    match ipc::GatewayClient::discover() {
+        Some(client) => match client.get("/qr/current") {
+            Ok(value) => Ok(ipc::unpack(value)?.as_str().unwrap_or("").to_string()),
+            Err(_) => Ok(String::new()),
+        },
+        None => Ok(String::new()),
+    }
+}
+
+#[tauri::command]
 async fn qr_confirm(generation: u64) -> Result<String, String> {
     let value = post("/qr/confirm", json!({ "generation": generation }))?;
     Ok(ipc::unpack(value)?.as_str().unwrap_or("waiting_scan").to_string())
@@ -327,7 +338,7 @@ pub fn run() {
         
 .invoke_handler(tauri::generate_handler![clear_failures, 
             status, gateway_state, gateway_start,
-            qr_start, qr_check, qr_confirm, phone_start, phone_confirm, password_confirm, logout,
+            qr_start, qr_current, qr_confirm, phone_start, phone_confirm, password_confirm, logout,
             list_files, upload, download, delete_file, sync_all, local_fingerprint,
             mount, unmount, read_range,
             get_settings, set_settings, backup_settings, restore_settings, cleanup_cache,

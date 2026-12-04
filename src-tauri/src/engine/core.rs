@@ -22,6 +22,9 @@ pub struct Engine {
     pub client: Option<grammers_client::Client>,
     pub session_path: PathBuf,
     pub local_dir: PathBuf,
+    /// QR girişinde hesabın bulunduğu veri merkezi (Telegram bildirirse).
+    pub login_dc: Option<i32>,
+    pub qr_image: Option<String>,
     pub qr_token: Option<Vec<u8>>,
     pub qr_expires_at: Option<u64>,
     pub qr_generation: u64,
@@ -66,6 +69,8 @@ impl Engine {
             client: None,
             session_path: dir.join("session.db"),
             local_dir: local,
+            login_dc: None,
+            qr_image: None,
             qr_token: None,
             qr_expires_at: None,
             qr_generation: 0,
@@ -107,12 +112,18 @@ impl Engine {
         self.load_settings();
         let session = Arc::new(SqliteSession::open(&self.session_path).await
             .map_err(|e| format!("Oturum dosyası açılamadı: {}", e))?);
+        // QR girişi hesabın DC'sinde tamamlanmak zorunda; token yalnız o
+        // merkezde geçerli. Yönlendirme yapılmazsa her ithal AUTH_TOKEN_EXPIRED döner.
+        if let Some(dc) = self.login_dc {
+            use grammers_session::Session as _;
+            let _ = session.set_home_dc_id(dc).await;
+        }
         // Telegram cihaz listesinde tanınmak için kimlik bilgileri zorunlu;
         // boş bırakılırsa oturum "bilinmeyen cihaz" sayılır ve güvenlik uyarısı tetiklenir.
         let params = grammers_mtsender::ConnectionParams {
-            device_model: "TeleDrive Desktop".to_string(),
+            device_model: "TeleDrive".to_string(),
             system_version: "Windows 11".to_string(),
-            app_version: "3.0.0".to_string(),
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
             system_lang_code: "tr".to_string(),
             lang_code: "tr".to_string(),
             ..Default::default()

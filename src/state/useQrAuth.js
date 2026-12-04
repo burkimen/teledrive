@@ -104,14 +104,25 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
   }, []);
 
   // First QR as soon as the app knows it is not signed in.
+  // Açılışta QR kendiliğinden gelir: motor hazır olana kadar denenir.
+  // Kullanıcı "Yeni QR üret" düğmesine basmak zorunda kalmaz.
   useEffect(() => {
-    if (authorized || needsPassword) return;
-    if (qr || bootBusy.current) return;
-    bootBusy.current = true;
-    (async () => {
-      try { applyQr(await invoke("qr_start")); await onChanged(); } catch { /* retried later */ }
-      bootBusy.current = false;
-    })();
+    if (authorized || needsPassword || qr) return undefined;
+    let cancelled = false;
+    let tries = 0;
+    const attempt = async () => {
+      if (cancelled) return;
+      try {
+        const current = await invoke("qr_current");
+        if (current) { applyQr(current); return; }
+        const fresh = await invoke("qr_start");
+        if (fresh && fresh !== "already") { applyQr(fresh); return; }
+      } catch { /* motor henüz ayakta değil: tekrar denenir */ }
+      tries += 1;
+      if (tries < 25 && !cancelled) setTimeout(attempt, 2000);
+    };
+    attempt();
+    return () => { cancelled = true; };
   }, [authorized, needsPassword, qr, applyQr, onChanged]);
 
   // Local countdown; refresh once when it reaches zero (no backend spam).

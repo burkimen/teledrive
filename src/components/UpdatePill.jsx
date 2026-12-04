@@ -13,7 +13,7 @@ export default function UpdatePill({ update, onInstall, onOpenAbout }) {
   const pct = update.total ? Math.round((update.progress / update.total) * 100) : 0;
 
   return (
-    <div className="update-pill">
+    <div className={"update-pill" + (update.ready ? " attention" : "")}>
       <button className="update-pill-main" onClick={onOpenAbout} title={t("about.title")}>
         <Icon name="download" size={15}/>
         <span>

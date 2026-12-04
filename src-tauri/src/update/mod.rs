@@ -130,6 +130,29 @@ pub fn cli(args: &[String]) -> i32 {
                 Err(error) => { println!("error: {}", error); 1 }
             }
         }
+        "apply" => {
+            // Elle takas: arayüz olmadan da denenebilsin. Sıra korunur.
+            let path = match args.get(1) {
+                Some(explicit) => std::path::PathBuf::from(explicit),
+                None => {
+                    let state = snapshot();
+                    if state.setup.is_empty() {
+                        println!("error: hazır paket yok, önce `update check`");
+                        return 1;
+                    }
+                    std::path::PathBuf::from(&state.setup)
+                }
+            };
+            if !path.exists() { println!("error: paket bulunamadı: {}", path.display()); return 1; }
+            let exe = match std::env::current_exe() {
+                Ok(exe) => exe,
+                Err(error) => { println!("error: {}", error); return 1; }
+            };
+            match apply::write_script(&path, &exe).and_then(|script| apply::run_script(&script)) {
+                Ok(()) => { println!("handing over to installer: {}", path.display()); 0 }
+                Err(error) => { println!("error: {}", error); 1 }
+            }
+        }
         other => { println!("unknown update command: {}", other); 2 }
     }
 }

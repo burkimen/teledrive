@@ -15,7 +15,13 @@ pub fn write_script(setup: &Path, exe: &Path) -> Result<PathBuf, String> {
     let script = dir.join("apply-update.ps1");
 
     let setup_arg = setup.to_string_lossy().replace('\'', "''");
-    let exe_arg = exe.to_string_lossy().replace('\'', "''");
+    // Güncelleme sonrası açılacak yol: kurulu kopya varsa o, yoksa çağıran exe.
+    let installed = std::env::var("LOCALAPPDATA")
+        .map(|base| std::path::PathBuf::from(base).join("TeleDrive").join("teledrive.exe"))
+        .ok()
+        .filter(|path| path.exists())
+        .unwrap_or_else(|| exe.to_path_buf());
+    let exe_arg = installed.to_string_lossy().replace('\'', "''");
     let self_path = script.to_string_lossy().replace('\'', "''");
 
     // Süreç adı yerine pid beklemek daha güvenli: aynı ada sahip başka bir
@@ -52,8 +58,10 @@ pub fn run_script(script: &Path) -> Result<(), String> {
             "-ExecutionPolicy", "Bypass",
             "-File", &script.to_string_lossy(),
         ])
-        // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: ebeveyn çıksa da yaşar.
-        .creation_flags(0x00000008 | 0x00000200)
+        // CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB: ebeveyn çıksa da yaşar,
+        // ama konsolu olmayan DETACHED_PROCESS kullanılmaz — PowerShell o
+        // bayrakla hiç çalışmıyor ve güncelleme sessizce düşüyordu.
+        .creation_flags(0x08000000 | 0x01000000)
         .spawn()
         .map_err(|e| format!("Güncelleme başlatılamadı: {}", e))?;
     Ok(())

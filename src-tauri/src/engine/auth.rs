@@ -9,6 +9,33 @@ use grammers_tl_types as tl;
 use std::time::Duration;
 
 impl Engine {
+
+    /// QR onaylandıktan sonra hesapta iki adımlı doğrulama varsa Telegram,
+    /// oturum açmamış her isteğe `SESSION_PASSWORD_NEEDED` döner. İthal yanıtı
+    /// hangi türde gelirse gelsin elimizdeki tek güvenilir sinyal budur;
+    /// bu yüzden parola ekranı bu yoklamayla açılır.
+    async fn qr_needs_password(client: &grammers_client::Client) -> bool {
+        match client.invoke(&tl::functions::account::GetPassword {}).await {
+            Ok(_) => false,
+            Err(error) => error.to_string().contains("SESSION_PASSWORD_NEEDED"),
+        }
+    }
+
+    /// 2FA durumuna geçer: ipucu alınır, QR kodu bırakılır, parola beklenir.
+    async fn enter_password_wait(&mut self, client: &grammers_client::Client) -> String {
+        self.qr_2fa_pending = true;
+        if let Ok(pwd) = client.invoke(&tl::functions::account::GetPassword {}).await {
+            if let tl::enums::account::Password::Password(info) = pwd {
+                self.password_hint = info.hint.clone();
+            }
+        }
+        self.qr_token = None;
+        self.qr_token_history.clear();
+        self.status = "password_needed".into();
+        self.log("QR onaylandı; hesapta 2FA var, parola bekleniyor");
+        "password_needed".into()
+    }
+
     pub async fn qr_start(&mut self) -> Result<String, String> {
         self.connect().await?;
         let client = self.client.as_ref().unwrap();
@@ -110,8 +137,12 @@ impl Engine {
                         self.log("QR onaylandı, gerçek oturum açıldı");
                         return Ok("authorized".into());
                     }
+                    if Self::qr_needs_password(&client).await {
+                        let outcome = self.enter_password_wait(&client).await;
+                        return Ok(outcome);
+                    }
                     self.status = "needs_login".into();
-                    self.log("QR onaylandı fakat hesapta 2FA var; telefon+kod akışı gerekli");
+                    self.log("QR onaylandı fakat oturum açılmadı; telefon+kod akışı gerekli");
                     return Ok("2fa_phone_required".into());
                 }
                 Ok(_) => {}
@@ -137,6 +168,11 @@ impl Engine {
                     }
                 }
             }
+        }
+        // İthal yanıtı "onaylanmadı" görünse bile sunucu parola bekliyor olabilir.
+        if Self::qr_needs_password(&client).await {
+            let outcome = self.enter_password_wait(&client).await;
+            return Ok(outcome);
         }
         self.status = "waiting_scan".into();
         if let Some(reason) = refusal {

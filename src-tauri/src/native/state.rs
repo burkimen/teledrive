@@ -88,7 +88,9 @@ impl FsState {
                 let name = entry.file_name().to_string_lossy().to_string();
                 // Uygulamanın kendi indeks dosyaları sanal sürücüde görünmez;
                 // 89 gerçek dosya + 2 dahili dosya = 91 değil, 89 satır.
-                if name == ".teledrive_index.json" || name == ".teledrive_index.json.bak" {
+                // Uygulamanın kendi dosyaları sürücüde görünmez: indeks ve
+                // yarım kalmış transfer parçaları (.tdpart) kullanıcıya ait değil.
+                if name.starts_with(".teledrive") || name.ends_with(".tdpart") {
                     continue;
                 }
                 names.insert(name);

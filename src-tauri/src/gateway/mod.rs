@@ -116,7 +116,7 @@ pub async fn serve(port: u16, token: String) -> Result<(), String> {
         .route("/read_range", post(routes_system::read_range))
         .route("/shutdown", post(routes_system::shutdown))
         .route_layer(middleware::from_fn_with_state(token.clone(), require_token))
-        .with_state(state);
+        .with_state(state.clone());
 
     let router = Router::new()
         .route("/health", get(|| async { axum::Json(json!({ "ok": true })) }))
@@ -126,6 +126,33 @@ pub async fn serve(port: u16, token: String) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(address).await
         .map_err(|error| format!("Gateway portu açılamadı ({}): {}", port, error))?;
     write_config(port, &token);
+
+
+    // Açılışta sürücüyü kendiliğinden bağla: kullanıcı her seferinde "Bağla"
+    // düğmesine basmak zorunda kalmasın. Oturum yoksa hiç denenmez.
+    {
+        let (root, remote) = {
+            let engine = state.engine.lock().await;
+            if engine.session_path.exists() {
+                (Some(engine.local_dir.clone()), Some(engine.remote_index.clone()))
+            } else {
+                (None, None)
+            }
+        };
+        if let (Some(root), Some(remote)) = (root, remote) {
+            let remote = std::sync::Arc::new(std::sync::Mutex::new(remote));
+            let gateway = std::sync::Arc::new(std::sync::Mutex::new(
+                read_config().and_then(|config| {
+                    let port = config.get("port")?.as_u64()? as u16;
+                    let token = config.get("token")?.as_str()?.to_string();
+                    Some((port, token))
+                }),
+            ));
+            if let Ok(host) = crate::native::NativeHost::mount(root, "T", remote, gateway) {
+                if let Ok(mut slot) = state.drive.lock() { *slot = Some(host); }
+            }
+        }
+    }
 
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(async {
@@ -137,6 +164,7 @@ pub async fn serve(port: u16, token: String) -> Result<(), String> {
     clear_config();
     result
 }
+
 
 /// Terminal entry point: `teledrive gateway run|status|stop --allowed-yes`.
 pub fn cli(args: &[String]) -> i32 {

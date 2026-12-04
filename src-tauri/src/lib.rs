@@ -250,7 +250,9 @@ async fn update_install(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
 
     // 1) Motor kapanır: sürücü sökülür, oturum güvenle bırakılır.
     if let Some(client) = ipc::GatewayClient::discover() {
-        let _ = client.post("/shutdown", serde_json::json!({ "allowed_yes": true }));
+        // sign_out:false — güncelleme oturumu silmez; yoksa yeni sürüm açıldığında
+        // kullanıcı yeniden QR okutmak zorunda kalırdı.
+        let _ = client.post("/shutdown", serde_json::json!({ "allowed_yes": true, "sign_out": false }));
     }
 
     // 2) Kısa bekleme: sürücü sökme işlemi bitmeden dosya değiştirilmez.

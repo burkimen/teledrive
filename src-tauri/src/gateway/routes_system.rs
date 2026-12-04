@@ -113,12 +113,21 @@ pub async fn shutdown(State(state): State<SharedState>, Json(body): Json<Value>)
         return fail("shutdown requires allowed_yes".into());
     }
     
+    // `sign_out` varsayılan olarak açıktır (kontrollü kapatma oturumu da kapatır),
+    // ama güncelleme gibi durumlarda kapatılmaz: sürücü sökülür, süreç çıkar,
+    // Telegram oturumu cihazda kalır ve yeni sürüm kaldığı yerden devam eder.
+    let sign_out = body.get("sign_out").and_then(|value| value.as_bool()).unwrap_or(true);
+
     let mut engine = state.engine.lock().await;
     if let Some(client) = engine.client.as_ref() {
-        let _ = client.sign_out().await;
+        if sign_out { let _ = client.sign_out().await; }
         client.disconnect();
     }
-    engine.log("Gateway terminalden kapatıldı; sürücü kaldırıldı, oturum kapatıldı");
+    engine.log(if sign_out {
+        "Gateway kapatıldı; sürücü kaldırıldı, oturum kapatıldı"
+    } else {
+        "Gateway kapatıldı; sürücü kaldırıldı, oturum korundu"
+    });
     let _ = std::process::Command::new("cmd")
         .args(["/c", "ping", "-n", "2", "127.0.0.1"])
         .creation_flags_hidden();

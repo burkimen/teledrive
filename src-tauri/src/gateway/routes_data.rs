@@ -44,13 +44,33 @@ pub fn status_payload(engine: &crate::engine::Engine, auth_check: &str) -> Value
 }
 
 pub async fn status(State(state): State<SharedState>) -> Json<Value> {
-    let mut engine = state.engine.lock().await;
+    // Senkron sürerken motor kilidi doludur. Kilidi beklemek arayüzü kör
+    // bırakıyordu: canlı ilerleme okunamıyor, şerit tur sonunda sıçrıyordu.
+    // Meşgulse son bilinen durum taze sayaçlarla döner.
+    let mut engine = match state.engine.try_lock() {
+        Ok(guard) => guard,
+        Err(_) => return Json(busy_payload(&state)),
+    };
+    let payload = status_body(&mut engine).await;
+    *state.last_status.lock().unwrap_or_else(|e| e.into_inner()) = Some(payload.clone());
+    Json(payload)
+}
 
+/// Motor meşgulken verilecek cevap: durum bayat olabilir, sayaçlar taze.
+fn busy_payload(state: &SharedState) -> Value {
+    let cached = state.last_status.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut payload = cached.unwrap_or_else(|| json!({ "authorized": true, "status": "syncing" }));
+    payload["transfer"] = state.progress.as_json();
+    payload["busy"] = json!(true);
+    payload
+}
+
+async fn status_body(engine: &mut crate::engine::Engine) -> Value {
     if let Err(error) = engine.connect().await {
-        let mut payload = status_payload(&engine, "error");
+        let mut payload = status_payload(engine, "error");
         payload["status"] = json!("error");
         payload["error"] = json!(error);
-        return Json(payload);
+        return payload;
     }
 
     let check = match engine.client.as_ref() {
@@ -79,9 +99,9 @@ pub async fn status(State(state): State<SharedState>) -> Json<Value> {
         }
         None => { /* keep current state on a network error */ }
     }
-    let mut payload = status_payload(&engine, auth_check);
+    let mut payload = status_payload(engine, auth_check);
     payload["status"] = json!(engine.status);
-    Json(payload)
+    payload
 }
 
 pub async fn list_files(State(state): State<SharedState>) -> Json<Value> {

@@ -32,6 +32,11 @@ pub struct GatewayState {
     pub engine: tokio::sync::Mutex<crate::engine::Engine>,
     /// Bağlı sanal sürücü. `None` ise hiçbir harf bağlı değil.
     pub drive: std::sync::Mutex<Option<crate::native::NativeHost>>,
+    /// Aktarım sayacı motordan ayrı tutulur: senkron sürerken motor kilidi
+    /// doludur, ilerleme yine de okunabilmeli.
+    pub progress: std::sync::Arc<crate::virtual_tree::TransferProgress>,
+    /// Motor meşgulken döndürülecek son durum.
+    pub last_status: std::sync::Mutex<Option<serde_json::Value>>,
 }
 
 pub type SharedState = Arc<GatewayState>;
@@ -83,7 +88,14 @@ async fn require_token(State(token): State<String>, headers: HeaderMap, request:
 }
 
 pub async fn serve(port: u16, token: String) -> Result<(), String> {
-    let state: SharedState = Arc::new(GatewayState { engine: Mutex::new(Engine::new()), drive: std::sync::Mutex::new(None) });
+    let engine = Engine::new();
+    let progress = engine.progress.clone();
+    let state: SharedState = Arc::new(GatewayState {
+        engine: Mutex::new(engine),
+        drive: std::sync::Mutex::new(None),
+        progress,
+        last_status: std::sync::Mutex::new(None),
+    });
 
     {
         let mut engine = state.engine.lock().await;

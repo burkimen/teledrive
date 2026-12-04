@@ -85,6 +85,21 @@ async fn require_token(State(token): State<String>, headers: HeaderMap, request:
 pub async fn serve(port: u16, token: String) -> Result<(), String> {
     let state: SharedState = Arc::new(GatewayState { engine: Mutex::new(Engine::new()), drive: std::sync::Mutex::new(None) });
 
+    // QR yoklaması motorun kendi içinde döner: arayüzün zamanlayıcısına
+    // bağlı kalmaz, ekran kapansa da onay yakalanır.
+    {
+        let watcher = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                let mut engine = watcher.engine.lock().await;
+                if engine.status == "waiting_scan" && engine.qr_token.is_some() {
+                    engine.qr_tick().await;
+                }
+            }
+        });
+    }
+
     let protected = Router::new()
         .route("/status", get(routes_data::status))
         .route("/qr/start", post(routes_auth::qr_start))

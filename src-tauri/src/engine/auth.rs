@@ -36,6 +36,17 @@ impl Engine {
         "password_needed".into()
     }
 
+    /// Arayüzün çağırdığı onay denemesi (sesli).
+    pub async fn qr_confirm(&mut self, _generation: u64) -> Result<String, String> {
+        self.qr_confirm_inner(false).await
+    }
+
+    /// Motorun kendi yoklaması: her iki saniyede bir sessizce denenir.
+    /// Arayüz yoklamayı bıraksa bile onay yakalanır.
+    pub async fn qr_tick(&mut self) {
+        let _ = self.qr_confirm_inner(true).await;
+    }
+
     pub async fn qr_start(&mut self) -> Result<String, String> {
         self.connect().await?;
         let client = self.client.as_ref().unwrap();
@@ -51,6 +62,10 @@ impl Engine {
         let (token, expires) = match resp {
             tl::enums::auth::LoginToken::Token(t) => (t.token, t.expires as u64),
             tl::enums::auth::LoginToken::MigrateTo(m) => {
+                // Hesap başka bir veri merkezinde: token oraya ait. Bu dalı
+                // görünür kılmak şart, çünkü aksi hâlde yanlış DC'ye ithal
+                // edilir ve her deneme AUTH_TOKEN_EXPIRED döner.
+                self.log(format!("QR: MigrateTo dc={}", m.dc_id));
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
                 (m.token, now + 30)
             }
@@ -79,7 +94,12 @@ impl Engine {
         let gen = self.qr_generation;
         let now2 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
         if !same {
-            self.log(format!("QR kodu #{} üretildi, kalan {} sn", gen, expires.saturating_sub(now2)));
+            // Token imzası log'a yazılır: ekrandaki QR ile motorun elindeki
+            // kodun aynı olduğu ancak böyle kanıtlanabilir.
+            let mark: String = self.qr_token.as_ref()
+                .map(|t| t.iter().take(4).map(|b| format!("{:02x}", b)).collect::<Vec<_>>().join(""))
+                .unwrap_or_default();
+            self.log(format!("QR kodu #{} üretildi, kalan {} sn, imza {}", gen, expires.saturating_sub(now2), mark));
         }
         Ok(serde_json::json!({
             "image": format!("data:image/png;base64,{}", base64_std(&png)),
@@ -106,7 +126,7 @@ impl Engine {
     }
 
     // Kullanıcı telefonundan QR'ı okuttuktan SONRA, yalnızca butonla bir kez çağrılır.
-    pub async fn qr_confirm(&mut self, _generation: u64) -> Result<String, String> {
+    async fn qr_confirm_inner(&mut self, silent: bool) -> Result<String, String> {
         self.connect().await?;
         let client = self.client.as_ref().unwrap().clone();
         if client.is_authorized().await.map_err(auth_err)? {
@@ -128,6 +148,7 @@ impl Engine {
         for (idx, token) in candidates.iter().enumerate() {
             match client.invoke(&ImportLoginToken { token: token.clone() }).await {
                 Ok(tl::enums::auth::LoginToken::Success(_)) => {
+                    self.log(format!("QR token kabul edildi (aday {})", idx));
                     if client.is_authorized().await.map_err(auth_err)? {
                         self.qr_token = None;
                         self.qr_token_history.clear();
@@ -163,7 +184,7 @@ impl Engine {
                         self.log("QR onaylandı; hesapta 2FA var, parola bekleniyor");
                         return Ok("password_needed".into());
                     }
-                    if !m.contains("AUTH_TOKEN_EXPIRED") && !m.contains("TOKEN_INVALID") {
+                    if !silent && !m.contains("AUTH_TOKEN_EXPIRED") && !m.contains("TOKEN_INVALID") {
                         self.log(format!("QR onay HATASI (aday {}): {}", idx, e));
                     }
                 }
@@ -175,12 +196,14 @@ impl Engine {
             return Ok(outcome);
         }
         self.status = "waiting_scan".into();
+        // Sessiz yoklamada bile reddetme sebebi, yalnız DEĞİŞTİĞİNDE yazılır:
+        // tekrar tekrar aynı satırı basmadan teşhis izi bırakır.
         if let Some(reason) = refusal {
             if self.qr_last_error.as_deref() != Some(reason.as_str()) {
                 self.log(format!("QR onayı reddedildi: {}", reason));
                 self.qr_last_error = Some(reason);
             }
-        } else {
+        } else if !silent {
             self.log("QR henüz onaylanmadı — Telegram'da onayladıktan sonra tekrar deneyin");
         }
         Ok("waiting_scan".into())

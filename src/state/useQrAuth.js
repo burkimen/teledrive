@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
-const AUTO_PROBE_MS = 8000;
+// Onayı kaçırmamak için sık yokla: QR token'ı 30 saniye yaşar.
+const AUTO_PROBE_MS = 2000;
 
 /**
  * QR and phone sign-in. After the QR is shown the app probes Telegram on its
@@ -39,10 +40,12 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
   }, []);
 
   const startQr = useCallback(async () => {
+    if (refreshBusy.current) return;
+    refreshBusy.current = true;
     setBusy("qr");
     try { applyQr(await invoke("qr_start")); await onChanged(); }
     catch (error) { notify("error", String(error)); }
-    finally { setBusy(""); }
+    finally { setBusy(""); refreshBusy.current = false; }
   }, [applyQr, onChanged, notify]);
 
   const confirmQr = useCallback(async (silent = false) => {
@@ -116,8 +119,9 @@ export function useQrAuth({ authorized, needsPassword, onChanged, notify, t }) {
     if (authorized || needsPassword || !qr) return undefined;
     const timer = setInterval(() => {
       setQrExpiresIn((previous) => {
-        // Altı saniye kala yenile: kullanıcı tam sınırda tararsa QR ölü yakalanmasın.
-        if (previous <= 6) {
+        // Kod ömrü bitmeden DEĞİŞTİRİLMEZ: kullanıcı tararken kod değişirse
+        // telefonun onayladığı token ölür ve giriş hiç tamamlanmaz.
+        if (previous <= 1) {
           if (!refreshBusy.current) {
             refreshBusy.current = true;
             invoke("qr_start").then(applyQr).catch(() => {}).finally(() => { refreshBusy.current = false; });

@@ -294,5 +294,11 @@
   "sync.starting": "Starting",
   "sync.startingHint": "The engine is coming up; the drive will mount in a few seconds.",
   "drive.noneMounted": "No drive mounted",
-  "about.identity": "Telegram identity"
+  "about.identity": "Telegram identity",
+  "files.root": "Root",
+  "files.up": "Up",
+  "files.open": "Open",
+  "files.items": "{count} files",
+  "files.colPath": "PATH",
+  "files.emptyFolder": "This folder is empty"
 }

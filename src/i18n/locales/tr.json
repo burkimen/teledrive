@@ -294,5 +294,11 @@
   "sync.starting": "Hazırlanıyor",
   "sync.startingHint": "Motor açılıyor, sürücü birkaç saniye içinde bağlanacak.",
   "drive.noneMounted": "Bağlı sürücü yok",
-  "about.identity": "Telegram kimliği"
+  "about.identity": "Telegram kimliği",
+  "files.root": "Kök",
+  "files.up": "Yukarı",
+  "files.open": "Aç",
+  "files.items": "{count} dosya",
+  "files.colPath": "YOL",
+  "files.emptyFolder": "Bu klasör boş"
 }

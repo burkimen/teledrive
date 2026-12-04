@@ -134,6 +134,25 @@
 }
 .tr-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; }
 
+/* Klasör gezgini: yol çubuğu, klasör satırı, iç meta */
+.crumbs {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  padding: 0 2px var(--sp-3);
+}
+.crumb {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: transparent; border: 0; cursor: pointer; font: inherit;
+  font-size: var(--fs-sm); color: var(--text-dim);
+  padding: 4px 7px; border-radius: var(--r-sm);
+}
+.crumb:hover { background: var(--surface-3); color: var(--text); }
+.crumb-sep { color: var(--text-faint); opacity: .65; }
+.crumb-up { margin-left: auto; }
+.folder-row { cursor: pointer; }
+.folder-row:hover { background: var(--surface-2); }
+.dir-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-meta { color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; }
+
 .mini {
   display: inline-flex; align-items: center; gap: var(--sp-1);
   height: 30px; padding: 0 var(--sp-2);

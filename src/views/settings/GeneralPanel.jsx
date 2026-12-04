@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import Icon from "../../components/Icon";
 import { useI18n } from "../../i18n";
 import { useTheme } from "../../theme";
@@ -14,6 +14,15 @@ export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, o
   const { settings, setSettings, autostart, localDir } = engine;
 
   const cacheGb = (settings.cache_used_bytes / 1073741824).toFixed(2);
+  // Kaydet sessiz kalmasın: düğmenin kendisi durumu söyler. Bildirim şeridi
+  // ekranın altında kalabildiği için tıklamanın karşılığı burada görünür.
+  const [saveState, setSaveState] = useState("idle");
+  const handleSave = async () => {
+    setSaveState("busy");
+    const ok = await onSave();
+    setSaveState(ok ? "saved" : "idle");
+    if (ok) setTimeout(() => setSaveState("idle"), 2500);
+  };
 
   return (
     <div className="stack">
@@ -61,7 +70,12 @@ export default function GeneralPanel({ engine, onSave, onClearCache, onBackup, o
             <h2>{t("general.behaviour")}</h2>
             <div className="sub">{t("general.autostartHint")}</div>
           </div>
-          <button className="btn primary" onClick={onSave}>{t("general.save")}</button>
+          <button className="btn primary" onClick={handleSave} disabled={saveState === "busy"}>
+            <Icon name={saveState === "saved" ? "check" : "refresh"} size={15}/>
+            {saveState === "busy" ? t("general.saving")
+              : saveState === "saved" ? t("general.saved")
+              : t("general.save")}
+          </button>
         </div>
 
         <div className="grid-2">

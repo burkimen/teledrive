@@ -8,6 +8,7 @@ mod native;
 pub mod engine;
 pub mod update;
 pub mod gateway;
+pub mod single;
 pub mod ipc;
 pub mod system;
 mod virtual_tree;
@@ -288,6 +289,7 @@ pub fn run() {
             // Bring the engine up in the background; the banner appears if this fails.
             std::thread::spawn(|| { let _ = ipc::ensure_running(); });
 
+
             let show = MenuItem::with_id(app, "show", "Pencereyi Göster", true, None::<&str>)?;
             let clean = MenuItem::with_id(app, "clean", "Önbelleği Temizle", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
@@ -326,6 +328,17 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            // `--tray`: oturum açılışında pencere görünmesin. Gizleme, pencere
+            // oluştuktan sonra yapılmalı; setup'ın başında çağrılırsa tutmuyor.
+            if std::env::args().any(|arg| arg == "--tray") {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(600));
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                });
+            }
             Ok(())
         })
         // Closing the window hides the shell; the gateway keeps running.

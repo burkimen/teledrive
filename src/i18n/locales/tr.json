@@ -219,7 +219,7 @@
   "general.security": "Güvenlik",
   "general.securityHint": "Bozuk veya başka uygulamaya ait yedek reddedilir. Çökme kayıtları %APPDATA%\\TeleDrive\\crash.log dosyasına yazılır.",
   "general.save": "Kaydet",
-  "general.saved": "Ayarlar kaydedildi.",
+  "general.saved": "Kaydedildi",
   "setup.step": "Adım {current} / {total}",
   "setup.connect.title": "Telegram'a bağlan",
   "setup.connect.desc": "Depolamayı kullanmak için önce Telegram oturumu açılmalı. QR okutman yeterli; onayı uygulama kendisi dener.",
@@ -300,5 +300,6 @@
   "files.open": "Aç",
   "files.items": "{count} dosya",
   "files.colPath": "YOL",
-  "files.emptyFolder": "Bu klasör boş"
+  "files.emptyFolder": "Bu klasör boş",
+  "general.saving": "Kaydediliyor…"
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useI18n } from "../i18n";
 
 /**
  * Owns every engine-facing piece of state: session status, files, settings,
@@ -7,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
  * no component talks to the backend on its own.
  */
 export function useEngine() {
+  const { t } = useI18n();
   const [status, setStatus] = useState({ status: "idle", logs: [], local_dir: "" });
   const [files, setFiles] = useState([]);
   const [settings, setSettings] = useState({
@@ -41,6 +43,19 @@ export function useEngine() {
       setAutostart(Boolean(value.autostart));
     } catch { /* silent */ }
   }, []);
+
+  // Windows'a yazma: yalnız yerel state değiştirmek "hiçbir şey olmuyor"
+  // görüntüsü veriyordu. Kayıt yazılamazsa seçim eski hâline döner.
+  const applyAutostart = useCallback(async (enabled) => {
+    setAutostart(enabled);
+    try {
+      await invoke("set_autostart", { enabled });
+      notify("ok", t(enabled ? "app.autostartOn" : "app.autostartOff"));
+    } catch (error) {
+      setAutostart(!enabled);
+      notify("error", String(error));
+    }
+  }, [notify, t]);
 
   const loadWinfsp = useCallback(async () => {
     try { setWinfsp(await invoke("winfsp_status")); } catch { /* silent */ }
@@ -95,6 +110,6 @@ export function useEngine() {
     status, files, settings, winfsp, drives, driveError, autostart, message,
     authorized, needsPassword, localDir: status.local_dir || "",
     refresh, loadFiles, loadSettings, loadWinfsp, loadDrives, notify,
-    setAutostart, setSettings, clearFailures,
+    setAutostart: applyAutostart, setSettings, clearFailures,
   };
 }

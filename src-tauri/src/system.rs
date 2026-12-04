@@ -29,7 +29,8 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     if enabled {
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-        key.set_value("TeleDrive", &format!("\"{}\"", exe.display()))
+        // `--tray`: oturum açılışında pencere açılmasın, yalnız tepsiye gelsin.
+        key.set_value("TeleDrive", &format!("\"{}\" --tray", exe.display()))
             .map_err(|error| error.to_string())?;
         if autostart_enabled() { Ok(()) }
         else { Err("Registry kaydı yazıldı ama okunarak doğrulanamadı.".into()) }

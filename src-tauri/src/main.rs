@@ -48,5 +48,12 @@ fn main() {
         }
     }
 
+    // Tek örnek yalnız arayüz için geçerli: `gateway run` gibi komut satırı
+    // kolları kendi süreçlerinde çalışmaya devam etmeli.
+    if teledrive_lib::single::already_running() {
+        teledrive_lib::single::focus_existing();
+        return;
+    }
+
     teledrive_lib::run();
 }

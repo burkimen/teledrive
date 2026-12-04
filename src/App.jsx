@@ -136,7 +136,8 @@ export default function App() {
       engine.notify("ok", t("app.saved"));
       await engine.loadSettings();
       await engine.refresh();
-    } catch (error) { engine.notify("error", String(error)); }
+      return true;
+    } catch (error) { engine.notify("error", String(error)); return false; }
   };
 
   const clearCache = async () => {

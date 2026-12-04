@@ -219,7 +219,7 @@
   "general.security": "Security",
   "general.securityHint": "Corrupt or foreign backups are rejected. Crash records go to %APPDATA%\\TeleDrive\\crash.log.",
   "general.save": "Save",
-  "general.saved": "Settings saved.",
+  "general.saved": "Saved",
   "setup.step": "Step {current} of {total}",
   "setup.connect.title": "Connect to Telegram",
   "setup.connect.desc": "A Telegram session is required first. Scanning the QR is enough; the app keeps checking by itself.",
@@ -300,5 +300,6 @@
   "files.open": "Open",
   "files.items": "{count} files",
   "files.colPath": "PATH",
-  "files.emptyFolder": "This folder is empty"
+  "files.emptyFolder": "This folder is empty",
+  "general.saving": "Saving…"
 }

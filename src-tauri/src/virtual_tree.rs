@@ -185,10 +185,18 @@ pub fn index_chunks(files: &[TreeFile]) -> Vec<String> {
 // Bozuk/yabancı mesaj asla yerel ağacı sıfırlamaz: None döner.
 pub fn parse_index(text: &str) -> Option<Vec<TreeFile>> {
     let raw = text.strip_prefix(INDEX_TAG)?.trim();
-    // Parçalı indeks: "__teledrive_index__ p:2/5 {json}"
-    let body = match raw.strip_prefix("p:") {
-        Some(rest) => rest.split_once(char::is_whitespace).map(|(_, j)| j.trim()).unwrap_or(rest),
-        None => raw,
+    // Parçalı indeks iki biçimde olabilir:
+    //   eski: "__teledrive_index__ p:2/5 {json}"
+    //   yeni: "__teledrive_index__ {json} p:2/5"
+    // Yalnız eski biçim okunuyordu; yazıcının ürettiği mesajlar tanınmayınca
+    // indeks hiç okunamıyor ve eski kopyalar silinmiyordu (yüzlerce birikti).
+    let body = if let Some(rest) = raw.strip_prefix("p:") {
+        rest.split_once(char::is_whitespace).map(|(_, j)| j.trim()).unwrap_or(rest)
+    } else if let Some((head, tail)) = raw.rsplit_once(char::is_whitespace) {
+        let tail = tail.trim();
+        if tail.starts_with("p:") && tail.contains('/') { head.trim() } else { raw }
+    } else {
+        raw
     };
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     if v.get("app").and_then(|x| x.as_str()) != Some("TeleDrive") {
@@ -573,6 +581,26 @@ mod tests {
         assert_eq!(p.file_percent(), 100);
         assert_eq!(p.byte_percent(), 100);
     }
+    #[test]
+    fn written_index_chunks_can_be_parsed_back() {
+        let files: Vec<TreeFile> = (0..40)
+            .map(|i| TreeFile {
+                path: format!("klasor/dosya_{:03}.txt", i),
+                id: 1000 + i,
+                size: 10 + i as u64,
+                mtime_ms: 1_700_000_000_000 + i as u64,
+            })
+            .collect();
+        let chunks = index_chunks(&files);
+        assert!(chunks.len() >= 1);
+        let mut parsed_total = 0usize;
+        for chunk in &chunks {
+            let parsed = parse_index(chunk).expect("yazılan indeks parçası okunabilmeli");
+            parsed_total += parsed.len();
+        }
+        assert_eq!(parsed_total, files.len(), "tüm dosyalar parçalardan geri gelmeli");
+    }
+
     #[test]
     fn finished_transfer_leaves_nothing_in_flight() {
         let p = TransferProgress::new();

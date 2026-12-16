@@ -330,8 +330,9 @@ impl Engine {
                 // daha denemek turu kurtarır. Israrcıysa hata raporlanır.
                 let mut attempt = 0;
                 loop {
-                    match client.send_message(tl::types::InputPeerSelf {},
-                        grammers_client::message::InputMessage::new().text(c.clone())).await {
+                    // FLOOD_WAIT: Telegram'ın istediği süre beklenir, tur düşmez.
+                    match crate::engine::retry_flood(|| client.send_message(tl::types::InputPeerSelf {},
+                        grammers_client::message::InputMessage::new().text(c.clone()))).await {
                         Ok(sent) => { new_ids.push(sent.id()); break; }
                         Err(e) if attempt < 2 && e.to_string().contains("No workers") => {
                             attempt += 1;

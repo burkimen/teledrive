@@ -81,10 +81,12 @@ impl Engine {
         // açtığında klasör ağacı buradan okunur. Bozuk mesaj ağacı bozmaz.
         let mut index_entries: Vec<vt::TreeFile> = Vec::new();
         let mut index_ids: Vec<i32> = Vec::new();
+        let mut index_texts: Vec<String> = Vec::new();
         while let Some(msg) = it.next().await.map_err(|e| e.to_string())? {
             let text = msg.text().to_string();
             if let Some(items) = vt::parse_index(&text) {
                 index_ids.push(msg.id());
+                index_texts.push(text.clone());
                 // Parçalı indeks: her parça ayrı dosya grubu taşır; hepsi birleştirilir.
                 for f in items {
                     if !index_entries.iter().any(|x| x.path == f.path) { index_entries.push(f); }
@@ -315,34 +317,52 @@ impl Engine {
         // Büyük ağaç tek mesaja sığmaz (Telegram 4096 karakter); parçalara bölünür.
         let addressable: Vec<vt::TreeFile> = all_files.iter().filter(|f| f.id > 0).cloned().collect();
         let chunks = vt::index_chunks(&addressable);
+        // İçerik aynıysa yeni mesaj yazılmaz. Her turda yeni indeks yazmak,
+        // silme bir kez aksadığında yüzlerce kopyanın birikmesine yol açıyordu.
+        let unchanged = chunks.len() == index_ids.len() && chunks == index_texts;
         let mut new_ids: Vec<i32> = Vec::new();
         let mut send_err: Option<String> = None;
-        for c in &chunks {
-            // "No workers running" bağlantı havuzunun anlık ölümüdür; bir kez
-            // daha denemek turu kurtarır. Israrcıysa hata raporlanır.
-            let mut attempt = 0;
-            loop {
-                match client.send_message(tl::types::InputPeerSelf {},
-                    grammers_client::message::InputMessage::new().text(c.clone())).await {
-                    Ok(sent) => { new_ids.push(sent.id()); break; }
-                    Err(e) if attempt < 2 && e.to_string().contains("No workers") => {
-                        attempt += 1;
-                        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
-                        let _ = e;
+        if unchanged {
+            new_ids = index_ids.clone();
+        } else {
+            for c in &chunks {
+                // "No workers running" bağlantı havuzunun anlık ölümüdür; bir kez
+                // daha denemek turu kurtarır. Israrcıysa hata raporlanır.
+                let mut attempt = 0;
+                loop {
+                    match client.send_message(tl::types::InputPeerSelf {},
+                        grammers_client::message::InputMessage::new().text(c.clone())).await {
+                        Ok(sent) => { new_ids.push(sent.id()); break; }
+                        Err(e) if attempt < 2 && e.to_string().contains("No workers") => {
+                            attempt += 1;
+                            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                            let _ = e;
+                        }
+                        Err(e) => { send_err = Some(e.to_string()); break; }
                     }
-                    Err(e) => { send_err = Some(e.to_string()); break; }
                 }
+                if send_err.is_some() { break; }
             }
-            if send_err.is_some() { break; }
         }
         match send_err {
             None => {
-                let old: Vec<i32> = index_ids.into_iter().filter(|id| !new_ids.contains(id)).collect();
-                if !old.is_empty() {
-                    let _ = client.delete_messages(tl::types::InputPeerSelf {}, &old).await;
+                let old: Vec<i32> = index_ids.iter().copied().filter(|id| !new_ids.contains(id)).collect();
+                let mut stuck = 0usize;
+                for batch in old.chunks(100) {
+                    if client.delete_messages(tl::types::InputPeerSelf {}, batch).await.is_err() {
+                        stuck += batch.len();
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                }
+                if old.len() > 100 || stuck > 0 {
+                    self.log(format!("Eski indeks kopyaları silindi: {} (kalan: {})", old.len() - stuck, stuck));
                 }
                 self.remote_index = all_files;
-                self.log(format!("İndeks {} parça olarak yazıldı ({} dosya)", new_ids.len(), self.remote_index.len()));
+                if unchanged {
+                    self.log(format!("İndeks değişmedi ({} parça, {} dosya)", new_ids.len(), self.remote_index.len()));
+                } else {
+                    self.log(format!("İndeks {} parça olarak yazıldı ({} dosya)", new_ids.len(), self.remote_index.len()));
+                }
             }
             Some(e) => manifest_errors.push(format!("Telegram indeks mesajı yazılamadı: {}", e)),
         }

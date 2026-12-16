@@ -114,6 +114,8 @@ impl Engine {
         // okunamadığında iyi indeksin üzerine boş liste yazıyordu; sonraki
         // hata da bunu diske kaydedince arşiv kullanıcı için sıfırlanıyordu.
         // Gerçek değer turun sonunda, yazma başarılıysa atanır.
+        let mut owner: std::collections::HashMap<i32, String> = std::collections::HashMap::new();
+        for (id, path) in &remote { owner.insert(*id, path.clone()); }
         let mut path_ids: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
         for (id, path) in &remote { path_ids.insert(path.clone(), *id); }
         for f in &index_entries { path_ids.entry(f.path.clone()).or_insert(f.id); }
@@ -313,6 +315,16 @@ impl Engine {
         // boyutuyla durur, sonraki senkronda kimliği çözülür. Atılırsa dosya
         // Telegram'da dururken kullanıcı için kayboluyordu.
         all_files.retain(|f| !f.path.is_empty());
+        // Hayalet kayıt: aynı mesaj kimliği artık başka bir ad taşıyorsa eski
+        // ad o mesaja ait değildir (yeniden adlandırma, düzenleme ya da eski
+        // bir hatadan miras). Bunlar listede durursa dosya gibi görünür ama
+        // karşılığı yoktur; her senkronda kayıtları büyütür.
+        let before = all_files.len();
+        all_files.retain(|f| match owner.get(&f.id) {
+            Some(current) => current == &f.path,
+            None => true,
+        });
+        let dropped = before - all_files.len();
         all_files.sort_by(|a, b| a.path.cmp(&b.path));
         // Büyük ağaç tek mesaja sığmaz (Telegram 4096 karakter); parçalara bölünür.
         let addressable: Vec<vt::TreeFile> = all_files.iter().filter(|f| f.id > 0).cloned().collect();
@@ -360,9 +372,9 @@ impl Engine {
                 }
                 self.remote_index = all_files;
                 if unchanged {
-                    self.log(format!("İndeks değişmedi ({} parça, {} dosya)", new_ids.len(), self.remote_index.len()));
+                    self.log(format!("İndeks değişmedi ({} parça, {} dosya; taramada {} indeks mesajı, {} hayalet atıldı)", new_ids.len(), self.remote_index.len(), index_ids.len(), dropped));
                 } else {
-                    self.log(format!("İndeks {} parça olarak yazıldı ({} dosya)", new_ids.len(), self.remote_index.len()));
+                    self.log(format!("İndeks {} parça olarak yazıldı ({} dosya; taramada {} indeks mesajı, {} hayalet atıldı)", new_ids.len(), self.remote_index.len(), index_ids.len(), dropped));
                 }
             }
             Some(e) => manifest_errors.push(format!("Telegram indeks mesajı yazılamadı: {}", e)),
